@@ -1,0 +1,3 @@
+* text=auto eol=lf
+tests/fixtures/*.pdf binary
+release/legal/MICROSOFT_VISUAL_CPP_2015_2022_RUNTIME_14.40.rtf binary

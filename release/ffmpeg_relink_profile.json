@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "id": "opencv-ffmpeg-x64-relink",
+  "target": {
+    "wheel_filename": "opencv_python-5.0.0.93-cp37-abi3-win_amd64.whl",
+    "wheel_sha256": "f90ba04b8f73bc5c3814037699739f0156f597338a98f05956c684e7c3ca10d2",
+    "wheel_member": "cv2/opencv_videoio_ffmpeg500_64.dll",
+    "distributed_binary_sha256": "7aabff029d1fa47cf56ede4dbbe05dc62da3208f07cd16471d4c966a33f9aa31",
+    "rebuilt_binary_name": "opencv_videoio_ffmpeg_64.dll",
+    "pe_machine": 34404,
+    "required_exports": [
+      "opencv_videoio_capture_plugin_init_v1",
+      "opencv_videoio_writer_plugin_init_v1"
+    ]
+  },
+  "build_environment": {
+    "platform": "linux/amd64",
+    "dpkg_architecture": "amd64",
+    "kernel_machine": "x86_64",
+    "base_image": {
+      "tag": "docker.io/library/ubuntu:24.04",
+      "index_digest": "sha256:2198e4c65076e9cb0b3d695219df667c0e3b0072da64ca3c2648aca17dcecaf5",
+      "platform_digest": "sha256:77eb101c607d6e3d4f5ad0c8a02c2136c689b98aba1f359e6502ba517e5c57ec",
+      "reference": "docker.io/library/ubuntu:24.04@sha256:77eb101c607d6e3d4f5ad0c8a02c2136c689b98aba1f359e6502ba517e5c57ec",
+      "observed_created": "2026-11-10T00:00:00Z",
+      "observed_revision": "cb8ca376b19ad1ff943035430fbcb9d069789a5a"
+    },
+    "apt_snapshot": {
+      "id": "20261114T180000Z",
+      "uri": "https://snapshot.ubuntu.com/ubuntu/20261114T180000Z/",
+      "suites": [
+        "noble",
+        "noble-updates",
+        "noble-backports",
+        "noble-security"
+      ],
+      "components": [
+        "main",
+        "universe",
+        "restricted",
+        "multiverse"
+      ],
+      "architectures": [
+        "amd64",
+        "all"
+      ],
+      "signed_by": "/usr/share/keyrings/ubuntu-archive-keyring.gpg",
+      "keyring_sha256": "80a36b0a6de2f69f49d2df75ef473ccde121e9e190b9ea01d20a4f63778d5c31",
+      "accepted_signing_fingerprints": [
+        "F6ECB3762474EDA9D21B7022871920D1991BC93C"
+      ],
+      "inrelease": [
+        {
+          "suite": "noble",
+          "filename": "noble_InRelease",
+          "size": 255850,
+          "sha256": "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0"
+        },
+        {
+          "suite": "noble-updates",
+          "filename": "noble-updates_InRelease",
+          "size": 126125,
+          "sha256": "cf7b61942b00c26c5226045fb264299985a4eb17aef3781d528224fc682a6d90"
+        },
+        {
+          "suite": "noble-backports",
+          "filename": "noble-backports_InRelease",
+          "size": 126173,
+          "sha256": "500faaade933cd17a4f9a87129a2099b52027ae811ef917f3e68179c75260f7a"
+        },
+        {
+          "suite": "noble-security",
+          "filename": "noble-security_InRelease",
+          "size": 126127,
+          "sha256": "7bc0a37d270ba8f170b26d8fb50f2d0e15c2303ce19d63225efab0689c426865"
+        }
+      ]
+    },
+    "reviewed_packages": {
+      "binutils-mingw-w64-x86-64": "2.41.90.20240122-1ubuntu1+11.4",
+      "cmake": "3.28.3-1build7",
+      "g++-mingw-w64-x86-64": "13.2.0-6ubuntu1+26.1",
+      "g++-mingw-w64-x86-64-win32": "13.2.0-6ubuntu1+26.1",
+      "gcc-mingw-w64-x86-64": "13.2.0-6ubuntu1+26.1",
+      "gcc-mingw-w64-x86-64-win32": "13.2.0-6ubuntu1+26.1",
+      "make": "4.3-4.1build2",
+      "mingw-w64-x86-64-dev": "11.0.1-3build1",
+      "nasm": "2.16.01-1build1",
+      "ninja-build": "1.11.1-2",
+      "pkg-config:amd64": "1.8.1-2build1",
+      "yasm": "1.3.0-4"
+    },
+    "reviewed_tools": {
+      "cmake": "3.28.3",
+      "nasm": "2.16.01",
+      "ninja": "1.11.1",
+      "x86_64-w64-mingw32-gcc": "13-win32",
+      "x86_64-w64-mingw32-ld": "2.41.90.20240122",
+      "yasm": "1.3.0"
+    },
+    "inventory_scope": "all-installed-dpkg-packages",
+    "package_inventory_file": "release/ffmpeg_toolchain_packages.txt",
+    "package_inventory_count": 329,
+    "package_inventory_sha256": "d1ee30f0e53fb57ff34e3a551947b71e744afb2069e9abb971fae8bff1116347",
+    "package_archive_policy": {
+      "scope": "all-installed-dpkg-packages",
+      "expected_source_package_count": 190,
+      "retain_exact_debs": true,
+      "retain_exact_source_packages": true,
+      "retain_package_copyright_files": true,
+      "retain_signed_repository_indexes": true,
+      "offline_verification_required": true
+    },
+    "network_policy": {
+      "toolchain_report": "none",
+      "compile": "none",
+      "archive_collection": "immutable-snapshot-only"
+    }
+  },
+  "sources": [
+    {
+      "id": "opencv-3rdparty-ffmpeg-06dc20ca",
+      "filename": "opencv-3rdparty-06dc20cad65d.tar.gz",
+      "sha256": "6ed03e7468a3d91b62e24aa5ad2183924f231dd81a3442da221d7ddf315220b8",
+      "workspace_path": "inputs/opencv_3rdparty"
+    },
+    {
+      "id": "opencv-ffmpeg-plugin-source-a0a660fc",
+      "filename": "opencv-a0a660fcb1e5.tar.gz",
+      "sha256": "5d97bddd4c5d2895dddafe6aff211b9fc1add564887263b7c062f2699660bf1d",
+      "workspace_path": "build/opencv"
+    },
+    {
+      "id": "ffmpeg-n7.1",
+      "filename": "ffmpeg-n7.1.tar.gz",
+      "sha256": "7ddad2d992bd250a6c56053c26029f7e728bebf0f37f80cf3f8a0e6ec706431a",
+      "workspace_path": "build/ffmpeg"
+    },
+    {
+      "id": "libvpx-v1.16.0",
+      "filename": "libvpx-v1.16.0.tar.gz",
+      "sha256": "b19c48b6384c5f9352d4c861a9659e3e7041918aad23da63e84559674816adac",
+      "workspace_path": "build/libvpx"
+    },
+    {
+      "id": "aom-v3.14.1",
+      "filename": "aom-v3.14.1.tar.gz",
+      "sha256": "44bf90dbd23e734d50e70a8c41c285193922938bd0d3bc2ee56764d181d55ef5",
+      "workspace_path": "build/aom"
+    },
+    {
+      "id": "openh264-v2.5.0",
+      "filename": "openh264-v2.5.0.tar.gz",
+      "sha256": "94c8ca364db990047ec4ec3481b04ce0d791e62561ef5601443011bdc00825e3",
+      "workspace_path": "build/openh264"
+    }
+  ],
+  "recipe": {
+    "source_id": "opencv-3rdparty-ffmpeg-06dc20ca",
+    "subdirectory": "ffmpeg",
+    "required_files": [
+      "build_videoio_plugin.sh",
+      "make_mingw.sh",
+      "mingw-toolchain-x86_64.cmake",
+      "opencv_ffmpeg.rc",
+      "docker/Dockerfile",
+      "docker/entry.sh",
+      "openh264_wrapper/wels/openh264_wrapper.c"
+    ],
+    "replacements": [
+      {
+        "path": "docker/Dockerfile",
+        "old": "FROM ubuntu:24.04",
+        "new": "FROM docker.io/library/ubuntu:24.04@sha256:77eb101c607d6e3d4f5ad0c8a02c2136c689b98aba1f359e6502ba517e5c57ec\n\nRUN \\\n  printf '%s\\n' \\\n    'Types: deb' \\\n    'URIs: https://snapshot.ubuntu.com/ubuntu/20261114T180000Z/' \\\n    'Suites: noble noble-updates noble-backports noble-security' \\\n    'Components: main universe restricted multiverse' \\\n    'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \\\n    > /etc/apt/sources.list.d/ubuntu.sources \\\n  && printf '%s\\n' \\\n    'APT::Update::Error-Mode \"any\";' \\\n    'Acquire::Retries \"3\";' \\\n    > /etc/apt/apt.conf.d/99easysort-snapshot",
+        "expected_count": 1,
+        "reason": "Bind the Linux amd64 build base to the reviewed Ubuntu 24.04 OCI manifest and replace every live apt source before the first update with the reviewed immutable Ubuntu snapshot."
+      },
+      {
+        "path": "make_mingw.sh",
+        "old": "${openh264_DIR}/codec/api/svc/codec*.h",
+        "new": "${openh264_DIR}/codec/api/wels/codec*.h",
+        "expected_count": 2,
+        "reason": "OpenH264 2.5.0 moved the public headers from codec/api/svc to codec/api/wels, while the pinned upstream OpenCV recipe still uses the former path."
+      }
+    ],
+    "remove_prebuilt_files": [
+      "opencv_videoio_ffmpeg.dll",
+      "opencv_videoio_ffmpeg_64.dll"
+    ]
+  }
+}

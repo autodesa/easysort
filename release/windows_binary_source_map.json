@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "target": {
+    "architecture": "win_amd64",
+    "python": "3.14.10",
+    "gil": "enabled"
+  },
+  "verified_relink_evidence": {
+    "id": "opencv-ffmpeg-x64-relink-evidence",
+    "profile_id": "opencv-ffmpeg-x64-relink",
+    "path": "Third-Party Sources/ffmpeg-relink/opencv_videoio_ffmpeg_64.dll",
+    "source_ids": [
+      "opencv-3rdparty-ffmpeg-06dc20ca",
+      "opencv-ffmpeg-plugin-source-a0a660fc",
+      "ffmpeg-n7.1",
+      "libvpx-v1.16.0",
+      "aom-v3.14.1",
+      "openh264-v2.5.0"
+    ]
+  },
+  "verified_pdfium_rebuild_evidence": {
+    "id": "pdfium-159.0.8149.0-windows-x64-immutable-rebuild",
+    "profile_id": "pdfium-159.0.8149.0-windows-x64-immutable-rebuild",
+    "runtime_path": "_internal/pypdfium2_raw/pdfium.dll",
+    "attachment_path": "Third-Party Sources/pdfium-rebuild/pdfium.dll",
+    "source_ids": [
+      "pypdfium2-5.15.2",
+      "pypdfium2-build-a618c900",
+      "pdfium-6688c576",
+      "pdfium-159.0.8149.0-windows-toolchained-deps"
+    ]
+  },
+  "application_executables": {
+    "EasySort.exe": {
+      "source_ids": [
+        "pyinstaller-6.22.3"
+      ]
+    },
+    "EasySortWorker.exe": {
+      "source_ids": [
+        "pyinstaller-6.22.3"
+      ]
+    }
+  },
+  "distributions": {
+    "numpy": {
+      "version": "2.5.4",
+      "source_ids": [
+        "numpy-2.5.4",
+        "scipy-openblas64-build-78fc0eaf",
+        "openblas-446c436e",
+        "gcc-10.3.0",
+        "rtools-ucrt-c5344cc8"
+      ]
+    },
+    "opencv-python": {
+      "version": "5.0.0.93",
+      "source_ids": [
+        "opencv-python-5.0.0.93",
+        "opencv-ffmpeg-plugin-source-a0a660fc",
+        "opencv-3rdparty-ffmpeg-06dc20ca",
+        "ffmpeg-n7.1",
+        "libvpx-v1.16.0",
+        "aom-v3.14.1",
+        "openh264-v2.5.0"
+      ]
+    },
+    "pillow": {
+      "version": "13.0.0",
+      "source_ids": [
+        "pillow-13.0.0",
+        "pillow-libjpeg-turbo-3.2.0",
+        "pillow-zlib-ng-2.3.3",
+        "pillow-xz-5.8.4",
+        "pillow-libwebp-1.6.0",
+        "pillow-tiff-4.7.2",
+        "pillow-libpng-1.6.58",
+        "pillow-brotli-1.2.0",
+        "pillow-freetype-2.14.3",
+        "pillow-lcms2-2.19.1",
+        "pillow-openjpeg-2.5.4",
+        "pillow-harfbuzz-14.5.0",
+        "pillow-libavif-1.4.2",
+        "pillow-dav1d-1.5.3",
+        "pillow-libyuv-644251f",
+        "aom-v3.14.1"
+      ]
+    },
+    "pillow-heif": {
+      "version": "1.8.1",
+      "source_ids": [
+        "pillow-heif-1.8.1",
+        "libheif-1.23.6",
+        "libde265-1.1.3",
+        "x265-4.3",
+        "gcc-16.2.0",
+        "mingw-w64-4564ee4b5063",
+        "msys2-mingw-packages-7c4b39d9"
+      ]
+    },
+    "pydantic-core": {
+      "version": "2.50.4",
+      "source_ids": [
+        "pydantic-core-2.50.4",
+        "pydantic-core-2.50.4-cargo-vendor"
+      ]
+    },
+    "pyinstaller": {
+      "version": "6.22.3",
+      "source_ids": [
+        "pyinstaller-6.22.3"
+      ]
+    },
+    "pypdfium2": {
+      "version": "5.15.2",
+      "source_ids": [
+        "pypdfium2-5.15.2",
+        "pypdfium2-build-a618c900",
+        "pdfium-6688c576",
+        "pdfium-159.0.8149.0-windows-toolchained-deps"
+      ],
+      "native_binary_origin": "verified-pdfium-rebuild"
+    }
+  },
+  "runtime_rules": [
+    {
+      "id": "cpython-3.14.10",
+      "patterns": [
+        "python3.dll",
+        "python314.dll",
+        "*.pyd"
+      ],
+      "source_ids": [
+        "cpython-3.14.10",
+        "cpython-bzip2-05301997",
+        "cpython-libffi-73b247f3",
+        "cpython-openssl-9781f5eb",
+        "cpython-mpdecimal-48316ec0",
+        "cpython-sqlite-ef547e54",
+        "cpython-tcl-53c758cb",
+        "cpython-tk-a6a5bee1",
+        "cpython-xz-c6bc0c61",
+        "cpython-zlib-ng-a502e047",
+        "cpython-zstd-eef946ae"
+      ]
+    },
+    {
+      "id": "openssl-runtime",
+      "patterns": [
+        "libcrypto*.dll",
+        "libssl*.dll"
+      ],
+      "source_ids": [
+        "cpython-openssl-9781f5eb"
+      ]
+    },
+    {
+      "id": "sqlite-runtime",
+      "patterns": [
+        "sqlite3.dll"
+      ],
+      "source_ids": [
+        "cpython-sqlite-ef547e54"
+      ]
+    },
+    {
+      "id": "libffi-runtime",
+      "patterns": [
+        "libffi*.dll"
+      ],
+      "source_ids": [
+        "cpython-libffi-73b247f3"
+      ]
+    },
+    {
+      "id": "tcl-runtime",
+      "patterns": [
+        "tcl90.dll",
+        "libtommath*.dll"
+      ],
+      "source_ids": [
+        "cpython-tcl-53c758cb"
+      ]
+    },
+    {
+      "id": "tk-runtime",
+      "patterns": [
+        "tk*.dll",
+        "tcl9tk*.dll"
+      ],
+      "source_ids": [
+        "cpython-tk-a6a5bee1"
+      ]
+    },
+    {
+      "id": "zlib-runtime",
+      "patterns": [
+        "zlib*.dll"
+      ],
+      "source_ids": [
+        "cpython-zlib-ng-a502e047"
+      ]
+    },
+    {
+      "id": "bzip2-runtime",
+      "patterns": [
+        "libbz2*.dll",
+        "bzip2*.dll"
+      ],
+      "source_ids": [
+        "cpython-bzip2-05301997"
+      ]
+    },
+    {
+      "id": "xz-runtime",
+      "patterns": [
+        "liblzma*.dll",
+        "xz*.dll"
+      ],
+      "source_ids": [
+        "cpython-xz-c6bc0c61"
+      ]
+    },
+    {
+      "id": "microsoft-visual-c-runtime",
+      "patterns": [
+        "msvcp*.dll",
+        "vcruntime*.dll"
+      ],
+      "source_not_required_reason": "Microsoft Distributable Code shipped by the version-specific official python.org Windows runtime. The runtime archive and python.org metadata are independently pinned by size and SHA-256 in the committed runtime manifest; this is integrity and reproducibility evidence, not a publisher signature. Exact redistribution terms are retained in PYTHON-RUNTIME-LICENSE.txt."
+    }
+  ]
+}

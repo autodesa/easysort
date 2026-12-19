@@ -1,0 +1,1397 @@
+{
+  "schema_version": 1,
+  "target": {
+    "application": "EasySort",
+    "platform": "Windows x64",
+    "python": "3.14",
+    "pillow_heif_wheel": {
+      "package": "pillow-heif",
+      "version": "1.8.1",
+      "filename": "pillow_heif-1.8.1-cp314-cp314-win_amd64.whl",
+      "sha256": "c583f2c08aa08848e7b97f4b416f5dce9f485182fd55efd39edba10f092ee651"
+    },
+    "opencv_python_wheel": {
+      "package": "opencv-python",
+      "version": "5.0.0.93",
+      "filename": "opencv_python-5.0.0.93-cp37-abi3-win_amd64.whl",
+      "sha256": "f90ba04b8f73bc5c3814037699739f0156f597338a98f05956c684e7c3ca10d2"
+    },
+    "numpy_wheel": {
+      "package": "numpy",
+      "version": "2.5.4",
+      "filename": "numpy-2.5.4-cp314-cp314-win_amd64.whl",
+      "sha256": "2ca144f15135b6212a5c47b1e2aeca6e412f102f95a2d5d88d8aec77eb255de3"
+    },
+    "pillow_wheel": {
+      "package": "pillow",
+      "version": "13.0.0",
+      "filename": "pillow-13.0.0-cp314-cp314-win_amd64.whl",
+      "sha256": "f7cbb7a64e7ec664775195e4f81923bc8a93d9451b963f844e59118f63147a7a"
+    },
+    "pydantic_core_wheel": {
+      "package": "pydantic-core",
+      "version": "2.50.4",
+      "filename": "pydantic_core-2.50.4-cp314-cp314-win_amd64.whl",
+      "sha256": "b0cdb655fbd1562c2dfc9986f9103a106f7058cd0915afc6e656d4b1d73f3387"
+    },
+    "pypdfium2_wheel": {
+      "package": "pypdfium2",
+      "version": "5.15.2",
+      "filename": "pypdfium2-5.15.2-py3-none-win_amd64.whl",
+      "sha256": "74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd"
+    },
+    "pyinstaller_wheel": {
+      "package": "pyinstaller",
+      "version": "6.22.3",
+      "filename": "pyinstaller-6.22.3-py3-none-win_amd64.whl",
+      "sha256": "500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b"
+    },
+    "altgraph_wheel": {
+      "package": "altgraph",
+      "version": "0.17.5",
+      "filename": "altgraph-0.17.5-py2.py3-none-any.whl",
+      "sha256": "f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597"
+    },
+    "annotated_types_wheel": {
+      "package": "annotated-types",
+      "version": "0.8.0",
+      "filename": "annotated_types-0.8.0-py3-none-any.whl",
+      "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0"
+    },
+    "anyio_wheel": {
+      "package": "anyio",
+      "version": "4.16.0",
+      "filename": "anyio-4.16.0-py3-none-any.whl",
+      "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026"
+    },
+    "certifi_wheel": {
+      "package": "certifi",
+      "version": "2026.10.23",
+      "filename": "certifi-2026.10.23-py3-none-any.whl",
+      "sha256": "e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1"
+    },
+    "h11_wheel": {
+      "package": "h11",
+      "version": "0.16.0",
+      "filename": "h11-0.16.0-py3-none-any.whl",
+      "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+    },
+    "httpcore_wheel": {
+      "package": "httpcore",
+      "version": "1.0.9",
+      "filename": "httpcore-1.0.9-py3-none-any.whl",
+      "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55"
+    },
+    "httpx_wheel": {
+      "package": "httpx",
+      "version": "0.28.1",
+      "filename": "httpx-0.28.1-py3-none-any.whl",
+      "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad"
+    },
+    "idna_wheel": {
+      "package": "idna",
+      "version": "3.20",
+      "filename": "idna-3.20-py3-none-any.whl",
+      "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c"
+    },
+    "ollama_wheel": {
+      "package": "ollama",
+      "version": "0.6.3",
+      "filename": "ollama-0.6.3-py3-none-any.whl",
+      "sha256": "6a20bc42c1a5f889295d7ec490d35e5132fc31f339561530f43a8abd4dbfe508"
+    },
+    "packaging_wheel": {
+      "package": "packaging",
+      "version": "26.3",
+      "filename": "packaging-26.3-py3-none-any.whl",
+      "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c"
+    },
+    "pefile_wheel": {
+      "package": "pefile",
+      "version": "2024.8.26",
+      "filename": "pefile-2024.8.26-py3-none-any.whl",
+      "sha256": "76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f"
+    },
+    "pydantic_wheel": {
+      "package": "pydantic",
+      "version": "2.14.3",
+      "filename": "pydantic-2.14.3-py3-none-any.whl",
+      "sha256": "3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8"
+    },
+    "pyinstaller_hooks_contrib_wheel": {
+      "package": "pyinstaller-hooks-contrib",
+      "version": "2026.10",
+      "filename": "pyinstaller_hooks_contrib-2026.10-py3-none-any.whl",
+      "sha256": "dfc3cde20a7ce6c92e803016e66eed4b7050467e2c5f886a3745d89b258c6d6d"
+    },
+    "pywin32_ctypes_wheel": {
+      "package": "pywin32-ctypes",
+      "version": "0.2.3",
+      "filename": "pywin32_ctypes-0.2.3-py3-none-any.whl",
+      "sha256": "8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8"
+    },
+    "setuptools_wheel": {
+      "package": "setuptools",
+      "version": "84.2.1",
+      "filename": "setuptools-84.2.1-py3-none-any.whl",
+      "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
+    },
+    "typing_extensions_wheel": {
+      "package": "typing-extensions",
+      "version": "4.16.0",
+      "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+    },
+    "typing_inspection_wheel": {
+      "package": "typing-inspection",
+      "version": "0.4.5",
+      "filename": "typing_inspection-0.4.5-py3-none-any.whl",
+      "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39"
+    }
+  },
+  "sources": [
+    {
+      "id": "pillow-heif-1.8.1",
+      "filename": "pillow-heif-1.8.1.tar.gz",
+      "sha256": "521ebffb8a181d56c3904e5a61f20903edee0d9d3275967b8fb345f866215c06",
+      "urls": [
+        "https://files.pythonhosted.org/packages/44/c1/82145984920ca055675af2c2795bd30da6f7461215c41f3c1eacb3d66353/pillow_heif-1.8.1.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["pillow-heif 1.8.1 source and Windows dependency build recipe"],
+      "license_expression": "BSD-3-Clause",
+      "materials": [
+        {"member": "pillow_heif-1.8.1/LICENSE.txt", "output": "LICENSE.txt"},
+        {"member": "pillow_heif-1.8.1/LICENSES_bundled.txt", "output": "LICENSES_bundled.txt"}
+      ],
+      "notes": "The sdist contains libheif/windows/mingw-w64-libheif/PKGBUILD used by the upstream wheel build."
+    },
+    {
+      "id": "libheif-1.23.6",
+      "filename": "libheif-1.23.6.tar.gz",
+      "sha256": "4484346dc5995319dbc11e3a1c35d0a2ec46511ce370900869337fd2c7033125",
+      "urls": [
+        "https://github.com/strukturag/libheif/releases/download/v1.23.6/libheif-1.23.6.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["libheif-18c57b017b404cb1ef96dee8a6eef027.dll"],
+      "license_expression": "LGPL-3.0-or-later AND MIT",
+      "materials": [
+        {"member": "libheif-1.23.6/COPYING", "output": "COPYING"}
+      ],
+      "notes": "Version and source hash match the pillow-heif 1.8.1 PKGBUILD."
+    },
+    {
+      "id": "libde265-1.1.3",
+      "filename": "libde265-1.1.3.tar.gz",
+      "sha256": "554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905",
+      "urls": [
+        "https://github.com/strukturag/libde265/releases/download/v1.1.3/libde265-1.1.3.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["libde265-0-da04b6b2448c39c0b7f218769dedb2f1.dll"],
+      "license_expression": "LGPL-3.0-or-later AND MIT",
+      "materials": [
+        {"member": "libde265-1.1.3/COPYING", "output": "COPYING"}
+      ],
+      "notes": "Version, pkgrel 1, and source hash were recovered from the public upstream Windows release job and the matching MSYS2 recipe."
+    },
+    {
+      "id": "x265-4.3",
+      "filename": "x265-4.3.tar.gz",
+      "sha256": "83c53e4c8bbb8f1e33ed59e10a7d621d1d7801ca853910c3eb41f038b8ffb121",
+      "urls": [
+        "https://github.com/Multicorewareinc/x265/releases/download/4.3/x265_4.3.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["libx265-217-276e7d75772a32bd086b54d54e01fd11.dll"],
+      "license_expression": "GPL-2.0-or-later",
+      "materials": [
+        {"member": "x265_4.3/COPYING", "output": "COPYING"}
+      ],
+      "notes": "Version, pkgrel 1, and source hash match the exact MSYS2 package used by the upstream wheel job. x265 source headers provide the GPL-2.0-or-later choice."
+    },
+    {
+      "id": "gcc-16.2.0",
+      "filename": "gcc-16.2.0.tar.xz",
+      "sha256": "e6738e29597f733270731aa90600f37ffdc045079dfc27ec7e8192cc81085c3e",
+      "urls": [
+        "https://ftp.gnu.org/gnu/gcc/gcc-16.2.0/gcc-16.2.0.tar.xz"
+      ],
+      "required_for_release": true,
+      "components": [
+        "libgcc_s_seh-1-60817ff87b1fa8e35c12cd1a333734a3.dll",
+        "libstdc++-6-e4d43a335d57132a6ec3004cece76b4f.dll"
+      ],
+      "license_expression": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "materials": [
+        {"member": "gcc-16.2.0/COPYING3", "output": "COPYING3"},
+        {"member": "gcc-16.2.0/COPYING.RUNTIME", "output": "COPYING.RUNTIME"},
+        {"member": "gcc-16.2.0/gcc/COPYING3.LIB", "output": "COPYING3.LIB"}
+      ],
+      "notes": "The public wheel job installed MSYS2 GCC runtime packages 16.2.0-5. The matching patches and PKGBUILD are in the pinned MSYS2 recipe archive."
+    },
+    {
+      "id": "mingw-w64-4564ee4b5063",
+      "filename": "mingw-w64-4564ee4b.tar.gz",
+      "sha256": "aa4f2ee56d6a29781727f90799786be49bedb1df6f99afb6123d9cd87fb4aa9e",
+      "urls": [
+        "https://codeload.github.com/mingw-w64/mingw-w64/tar.gz/4564ee4b5063097bf747af3a3f8270a28adff820"
+      ],
+      "required_for_release": true,
+      "components": ["libwinpthread-1-71c5c74678606753e0a2f79ceb8c68f9.dll"],
+      "license_expression": "MIT AND BSD-3-Clause-Clear",
+      "materials": [
+        {"member": "mingw-w64-4564ee4b5063097bf747af3a3f8270a28adff820/COPYING", "output": "COPYING"},
+        {"member": "mingw-w64-4564ee4b5063097bf747af3a3f8270a28adff820/mingw-w64-libraries/winpthreads/COPYING", "output": "winpthreads-COPYING"}
+      ],
+      "notes": "The exact MSYS2 package was 14.0.0.r426.g4564ee4b5-1; this archive pins its upstream commit."
+    },
+    {
+      "id": "msys2-mingw-packages-7c4b39d9",
+      "filename": "msys2-MINGW-packages-7c4b39d9.tar.gz",
+      "sha256": "97a0558ed673c3d13bb1f88ef539d8f5dbad7b78d61fd7b808ba1603d0a0b5aa",
+      "urls": [
+        "https://codeload.github.com/msys2/MINGW-packages/tar.gz/7c4b39d9bb2605b63a904a031b0aec309b4ac548"
+      ],
+      "required_for_release": true,
+      "components": ["MSYS2 PKGBUILDs and patches for GCC 16.2.0-5, libde265 1.1.3-1, x265 4.3-1, and winpthreads 14.0.0.r426.g4564ee4b5-1"],
+      "license_expression": "See individual recipes and source packages",
+      "materials": [
+        {"member": "MINGW-packages-7c4b39d9bb2605b63a904a031b0aec309b4ac548/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "This was the latest recipe state at the upstream wheel build timestamp after the GCC 16.2.0-5 split-package change."
+    },
+    {
+      "id": "opencv-python-5.0.0.93",
+      "filename": "opencv-python-5.0.0.93.tar.gz",
+      "sha256": "66aac3e5b5faa48d4025816592f3af19e4bfc2c68dec067bae2dbb4ca10aa9e2",
+      "urls": [
+        "https://files.pythonhosted.org/packages/79/4c/a438d23e09ce2033c09f7b784ad2fbdb0adf529e434101ed28f142226f98/opencv_python-5.0.0.93.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["cv2.pyd and the opencv-python wheel build source"],
+      "license_expression": "Apache-2.0 AND third-party terms",
+      "materials": [
+        {"member": "opencv_python-5.0.0.93/LICENSE.txt", "output": "LICENSE.txt"},
+        {"member": "opencv_python-5.0.0.93/LICENSE-3RD-PARTY.txt", "output": "LICENSE-3RD-PARTY.txt"}
+      ],
+      "notes": "Official PyPI source distribution for the exact Windows wheel release."
+    },
+    {
+      "id": "opencv-ffmpeg-plugin-source-a0a660fc",
+      "filename": "opencv-a0a660fcb1e5.tar.gz",
+      "sha256": "5d97bddd4c5d2895dddafe6aff211b9fc1add564887263b7c062f2699660bf1d",
+      "urls": [
+        "https://codeload.github.com/opencv/opencv/tar.gz/a0a660fcb1e58a295e6caa6aee64ed4d369b0181"
+      ],
+      "required_for_release": true,
+      "components": ["OpenCV videoio source used for opencv_videoio_ffmpeg500_64.dll"],
+      "license_expression": "Apache-2.0 AND third-party terms",
+      "materials": [
+        {"member": "opencv-a0a660fcb1e58a295e6caa6aee64ed4d369b0181/LICENSE", "output": "LICENSE"},
+        {"member": "opencv-a0a660fcb1e58a295e6caa6aee64ed4d369b0181/3rdparty/ffmpeg/license.txt", "output": "ffmpeg-license.txt"}
+      ],
+      "notes": "The pinned OpenCV third-party repository states that the bundled FFmpeg plugin was built against this exact OpenCV commit."
+    },
+    {
+      "id": "opencv-3rdparty-ffmpeg-06dc20ca",
+      "filename": "opencv-3rdparty-06dc20cad65d.tar.gz",
+      "sha256": "6ed03e7468a3d91b62e24aa5ad2183924f231dd81a3442da221d7ddf315220b8",
+      "urls": [
+        "https://codeload.github.com/opencv/opencv_3rdparty/tar.gz/06dc20cad65dc7fcf784f70c95d46750520889a7"
+      ],
+      "required_for_release": true,
+      "components": ["opencv_videoio_ffmpeg500_64.dll build and relinking scripts"],
+      "license_expression": "LGPL-2.1-or-later AND compatible dependency licenses",
+      "materials": [
+        {"member": "opencv_3rdparty-06dc20cad65dc7fcf784f70c95d46750520889a7/license.txt", "output": "license.txt"},
+        {"member": "opencv_3rdparty-06dc20cad65dc7fcf784f70c95d46750520889a7/readme.txt", "output": "readme.txt"}
+      ],
+      "notes": "The FFmpeg DLL in the Windows wheel is byte-identical (SHA-256 7aabff029d1fa47cf56ede4dbbe05dc62da3208f07cd16471d4c966a33f9aa31) to the binary at this commit."
+    },
+    {
+      "id": "ffmpeg-n7.1",
+      "filename": "ffmpeg-n7.1.tar.gz",
+      "sha256": "7ddad2d992bd250a6c56053c26029f7e728bebf0f37f80cf3f8a0e6ec706431a",
+      "urls": [
+        "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/n7.1"
+      ],
+      "required_for_release": true,
+      "components": ["FFmpeg n7.1 statically linked into the OpenCV videoio plugin"],
+      "license_expression": "LGPL-2.1-or-later",
+      "materials": [
+        {"member": "FFmpeg-n7.1/COPYING.LGPLv2.1", "output": "COPYING.LGPLv2.1"},
+        {"member": "FFmpeg-n7.1/COPYING.LGPLv3", "output": "COPYING.LGPLv3"},
+        {"member": "FFmpeg-n7.1/LICENSE.md", "output": "LICENSE.md"}
+      ],
+      "notes": "Exact tag selected by opencv_3rdparty download_src.sh. The upstream build disabled GPL components."
+    },
+    {
+      "id": "libvpx-v1.16.0",
+      "filename": "libvpx-v1.16.0.tar.gz",
+      "sha256": "b19c48b6384c5f9352d4c861a9659e3e7041918aad23da63e84559674816adac",
+      "size": 5629199,
+      "urls": [
+        "https://storage.googleapis.com/downloads.webmproject.org/releases/webm/libvpx-1.16.0.tar.gz?generation=1769542965383190"
+      ],
+      "required_for_release": true,
+      "components": ["libvpx v1.16.0 statically linked into the OpenCV FFmpeg plugin"],
+      "license_expression": "BSD-3-Clause",
+      "materials": [
+        {"member": "libvpx-1.16.0/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Exact v1.16.0 release selected by opencv_3rdparty download_src.sh. The official immutable release archive matches tag commit 1024874c5919305883187e2953de8fcb4c3d7fa6 and tree 5e48c010122b13fe684e4419d45feee3157d7387."
+    },
+    {
+      "id": "aom-v3.14.1",
+      "filename": "aom-v3.14.1.tar.gz",
+      "sha256": "44bf90dbd23e734d50e70a8c41c285193922938bd0d3bc2ee56764d181d55ef5",
+      "size": 6368868,
+      "urls": [
+        "https://storage.googleapis.com/aom-releases/libaom-3.14.1.tar.gz?generation=1779477091458380"
+      ],
+      "required_for_release": true,
+      "components": ["libaom v3.14.1 statically linked into the OpenCV FFmpeg plugin"],
+      "license_expression": "BSD-2-Clause AND LicenseRef-AOM-Patent-License-1.0",
+      "materials": [
+        {"member": "libaom-3.14.1/LICENSE", "output": "LICENSE"},
+        {"member": "libaom-3.14.1/PATENTS", "output": "PATENTS"}
+      ],
+      "notes": "Exact v3.14.1 release selected by opencv_3rdparty download_src.sh. The official immutable release archive matches tag commit 03087864cf4bea6abb0d28f95cf7843511413d8f and tree cdf510ea9068cb14b11231db6257198990a5f8df."
+    },
+    {
+      "id": "openh264-v2.5.0",
+      "filename": "openh264-v2.5.0.tar.gz",
+      "sha256": "94c8ca364db990047ec4ec3481b04ce0d791e62561ef5601443011bdc00825e3",
+      "urls": [
+        "https://codeload.github.com/cisco/openh264/tar.gz/refs/tags/v2.5.0"
+      ],
+      "required_for_release": true,
+      "components": ["OpenH264 v2.5.0 public headers used by the dynamically loaded wrapper in the OpenCV FFmpeg plugin"],
+      "license_expression": "BSD-2-Clause",
+      "materials": [
+        {"member": "openh264-2.5.0/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "The OpenH264 codec binary itself is not bundled by opencv-python; the plugin loads a separately installed binary at runtime."
+    },
+    {
+      "id": "numpy-2.5.4",
+      "filename": "numpy-2.5.4.tar.gz",
+      "sha256": "9a94cf751c9ad8ebaa835bcd3d40dacf8534ad086b88c38029b65123c7999d2a",
+      "urls": [
+        "https://files.pythonhosted.org/packages/95/b0/c7453d0b6e2073c3264468b106ee1563750cecc910965e67357e3698c83e/numpy-2.5.4.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["NumPy 2.5.4 compiled extension modules"],
+      "license_expression": "BSD-3-Clause AND third-party terms",
+      "materials": [
+        {"member": "numpy-2.5.4/LICENSE.txt", "output": "LICENSE.txt"},
+        {"member": "numpy-2.5.4/requirements/ci_requirements.txt", "output": "ci_requirements.txt"},
+        {"member": "numpy-2.5.4/tools/wheels/cibw_before_build.sh", "output": "cibw_before_build.sh"},
+        {"member": "numpy-2.5.4/tools/wheels/repair_windows.sh", "output": "repair_windows.sh"}
+      ],
+      "notes": "Official PyPI source distribution for the locked Windows wheel. Its release build pins scipy-openblas64 0.3.34.106.0 in requirements/ci_requirements.txt."
+    },
+    {
+      "id": "scipy-openblas64-build-78fc0eaf",
+      "filename": "openblas-libs-78fc0eaf6de7.tar.gz",
+      "sha256": "ce4197b8d3c006370d3ee0f4e2d9d4940480b649a62fa209a405d419666cfb6b",
+      "urls": [
+        "https://codeload.github.com/MacPython/openblas-libs/tar.gz/78fc0eaf6de71d92fd98f74f7e5bfa356a2f83e3"
+      ],
+      "required_for_release": true,
+      "components": ["Build and patch recipe for numpy.libs/libscipy_openblas64_-ed4f167a5330424524f45258e7ca2c8d.dll"],
+      "license_expression": "BSD-2-Clause AND bundled dependency terms",
+      "materials": [
+        {"member": "openblas-libs-78fc0eaf6de71d92fd98f74f7e5bfa356a2f83e3/LICENSE.txt", "output": "LICENSE.txt"},
+        {"member": "openblas-libs-78fc0eaf6de71d92fd98f74f7e5bfa356a2f83e3/openblas_commit.txt", "output": "openblas_commit.txt"},
+        {"member": "openblas-libs-78fc0eaf6de71d92fd98f74f7e5bfa356a2f83e3/tools/LICENSE_win32.txt", "output": "LICENSE_win32.txt"},
+        {"member": "openblas-libs-78fc0eaf6de71d92fd98f74f7e5bfa356a2f83e3/tools/build_steps_windows.sh", "output": "build_steps_windows.sh"},
+        {"member": "openblas-libs-78fc0eaf6de71d92fd98f74f7e5bfa356a2f83e3/patches-windows/openblas-make-libs.patch", "output": "openblas-make-libs.patch"}
+      ],
+      "notes": "Immutable commit behind the v0.3.34.106.0 build-recipe tag. The recipe records OpenBLAS v0.3.34-106-g446c436e and the Windows Rtools 4.0.0.20220206 toolchain."
+    },
+    {
+      "id": "openblas-446c436e",
+      "filename": "OpenBLAS-446c436e1045.tar.gz",
+      "sha256": "ddecf3872f66f556aed35dabe9e04e663f014b05052b989288f28fc9a883afe0",
+      "urls": [
+        "https://codeload.github.com/OpenMathLib/OpenBLAS/tar.gz/446c436e10450c348169808f1a6b3fae0925c9f7"
+      ],
+      "required_for_release": true,
+      "components": ["OpenBLAS v0.3.34-106-g446c436e and bundled LAPACK in NumPy's Windows DLL"],
+      "license_expression": "BSD-3-Clause AND BSD-3-Clause-Open-MPI",
+      "materials": [
+        {"member": "OpenBLAS-446c436e10450c348169808f1a6b3fae0925c9f7/LICENSE", "output": "LICENSE"},
+        {"member": "OpenBLAS-446c436e10450c348169808f1a6b3fae0925c9f7/lapack-netlib/LICENSE", "output": "LAPACK-LICENSE"}
+      ],
+      "notes": "The full commit was resolved from openblas-libs/openblas_commit.txt; it is 106 commits after v0.3.34."
+    },
+    {
+      "id": "gcc-10.3.0",
+      "filename": "gcc-10.3.0.tar.xz",
+      "sha256": "64f404c1a650f27fc33da242e1f2df54952e3963a49e06e73f6940f3223ac344",
+      "urls": [
+        "https://ftp.gnu.org/gnu/gcc/gcc-10.3.0/gcc-10.3.0.tar.xz"
+      ],
+      "required_for_release": true,
+      "components": ["GCC 10.3.0 libgfortran and runtime code statically linked into NumPy's OpenBLAS DLL"],
+      "license_expression": "GPL-3.0-or-later WITH GCC-exception-3.1",
+      "materials": [
+        {"member": "gcc-10.3.0/COPYING3", "output": "COPYING3"},
+        {"member": "gcc-10.3.0/COPYING.RUNTIME", "output": "COPYING.RUNTIME"},
+        {"member": "gcc-10.3.0/gcc/COPYING3.LIB", "output": "COPYING3.LIB"}
+      ],
+      "notes": "The exact GCC version is embedded as source paths in libscipy_openblas64_.dll; the build recipe uses Rtools 4.0.0.20220206 and static GCC runtimes."
+    },
+    {
+      "id": "pillow-13.0.0",
+      "filename": "Pillow-13.0.0.tar.gz",
+      "sha256": "edf59ba26a21ea6d7e6a3755fe139a57297704591c4113ad470dac9ac2ccaf5e",
+      "urls": [
+        "https://codeload.github.com/python-pillow/Pillow/tar.gz/refs/tags/13.0.0"
+      ],
+      "required_for_release": true,
+      "components": ["Pillow 13.0.0 compiled extension modules and the Windows native-dependency build recipe"],
+      "license_expression": "HPND",
+      "materials": [
+        {"member": "Pillow-13.0.0/LICENSE", "output": "LICENSE"},
+        {"member": "Pillow-13.0.0/.github/dependencies.json", "output": "dependencies.json"},
+        {"member": "Pillow-13.0.0/winbuild/build_prepare.py", "output": "build_prepare.py"}
+      ],
+      "notes": "The official Windows wheel workflow invokes this recipe with --no-imagequant. The locked wheel contains no FriBiDi or libimagequant binary; its native image libraries are statically linked into Pillow extension modules."
+    },
+    {
+      "id": "pillow-libjpeg-turbo-3.2.0",
+      "filename": "libjpeg-turbo-3.2.0.tar.gz",
+      "sha256": "6f30092cef9fb839779646608f4ee14ae3cbac989c47fa05e841b0841f09878e",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libjpeg-turbo-3.2.0.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["libjpeg-turbo 3.2.0 statically linked into Pillow"],
+      "license_expression": "BSD-3-Clause AND IJG AND Zlib",
+      "materials": [
+        {"member": "libjpeg-turbo-3.2.0/LICENSE.md", "output": "LICENSE.md"},
+        {"member": "libjpeg-turbo-3.2.0/README.ijg", "output": "README.ijg"}
+      ],
+      "notes": "Exact archive mirrored by pillow-depends at the immutable commit used for the Pillow 13.0.0 Windows release build."
+    },
+    {
+      "id": "pillow-zlib-ng-2.3.3",
+      "filename": "zlib-ng-2.3.3.tar.gz",
+      "sha256": "f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1",
+      "urls": [
+        "https://codeload.github.com/zlib-ng/zlib-ng/tar.gz/refs/tags/2.3.3"
+      ],
+      "required_for_release": true,
+      "components": ["zlib-ng 2.3.3 in zlib compatibility mode, statically linked into Pillow"],
+      "license_expression": "Zlib",
+      "materials": [
+        {"member": "zlib-ng-2.3.3/LICENSE.md", "output": "LICENSE.md"}
+      ],
+      "notes": "Exact version selected by Pillow 13.0.0's Windows build recipe."
+    },
+    {
+      "id": "pillow-xz-5.8.4",
+      "filename": "xz-5.8.4.tar.gz",
+      "sha256": "0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/xz-5.8.4.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["xz/liblzma 5.8.4 statically linked into Pillow"],
+      "license_expression": "0BSD AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later",
+      "materials": [
+        {"member": "xz-5.8.4/COPYING", "output": "COPYING"},
+        {"member": "xz-5.8.4/COPYING.0BSD", "output": "COPYING.0BSD"},
+        {"member": "xz-5.8.4/COPYING.GPLv2", "output": "COPYING.GPLv2"},
+        {"member": "xz-5.8.4/COPYING.GPLv3", "output": "COPYING.GPLv3"},
+        {"member": "xz-5.8.4/COPYING.LGPLv2.1", "output": "COPYING.LGPLv2.1"}
+      ],
+      "notes": "Exact archive mirrored by pillow-depends at the immutable release-build commit."
+    },
+    {
+      "id": "pillow-libwebp-1.6.0",
+      "filename": "libwebp-1.6.0.tar.gz",
+      "sha256": "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libwebp-1.6.0.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["libwebp and libsharpyuv 1.6.0 statically linked into Pillow and libavif"],
+      "license_expression": "BSD-3-Clause AND LicenseRef-WebM-Patent-License-1.0",
+      "materials": [
+        {"member": "libwebp-1.6.0/COPYING", "output": "COPYING"},
+        {"member": "libwebp-1.6.0/PATENTS", "output": "PATENTS"}
+      ],
+      "notes": "Exact archive mirrored by pillow-depends at the immutable release-build commit."
+    },
+    {
+      "id": "pillow-tiff-4.7.2",
+      "filename": "tiff-4.7.2.tar.gz",
+      "sha256": "672bd7d10aee4606171afb864f3570b83340f6a33e2c186dc0512f7145ffdf6a",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/tiff-4.7.2.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["libtiff 4.7.2 statically linked into Pillow"],
+      "license_expression": "libtiff",
+      "materials": [
+        {"member": "tiff-4.7.2/LICENSE.md", "output": "LICENSE.md"}
+      ],
+      "notes": "Exact archive mirrored by pillow-depends at the immutable release-build commit."
+    },
+    {
+      "id": "pillow-libpng-1.6.58",
+      "filename": "libpng-1.6.58.tar.gz",
+      "sha256": "a9d4df463d36a6e5f9c29bd6f4967312d17e996c1854f3511f833924eb1993cf",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libpng-1.6.58.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["libpng 1.6.58 statically linked into Pillow"],
+      "license_expression": "Libpng-2.0",
+      "materials": [
+        {"member": "libpng-1.6.58/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "This exact pillow-depends archive is byte-different from the SourceForge container but extracts to the same source tree used by the Windows wheel build."
+    },
+    {
+      "id": "pillow-brotli-1.2.0",
+      "filename": "brotli-1.2.0.tar.gz",
+      "sha256": "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/brotli-1.2.0.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["Brotli 1.2.0 statically linked into Pillow's FreeType build"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "brotli-1.2.0/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Exact archive mirrored by pillow-depends at the immutable release-build commit."
+    },
+    {
+      "id": "pillow-freetype-2.14.3",
+      "filename": "freetype-2.14.3.tar.gz",
+      "sha256": "e61b31ab26358b946e767ed7eb7f4bb2e507da1cfefeb7a8861ace7fd5c899a1",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/freetype-2.14.3.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["FreeType 2.14.3 statically linked into Pillow"],
+      "license_expression": "FTL OR GPL-2.0-only",
+      "materials": [
+        {"member": "freetype-2.14.3/LICENSE.TXT", "output": "LICENSE.TXT"},
+        {"member": "freetype-2.14.3/docs/FTL.TXT", "output": "FTL.TXT"},
+        {"member": "freetype-2.14.3/docs/GPLv2.TXT", "output": "GPLv2.TXT"}
+      ],
+      "notes": "Exact archive mirrored by pillow-depends at the immutable release-build commit."
+    },
+    {
+      "id": "pillow-lcms2-2.19.1",
+      "filename": "lcms2-2.19.1.tar.gz",
+      "sha256": "bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/lcms2-2.19.1.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["Little CMS 2.19.1 statically linked into Pillow"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "lcms2-2.19.1/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Exact archive mirrored by pillow-depends at the immutable release-build commit."
+    },
+    {
+      "id": "pillow-openjpeg-2.5.4",
+      "filename": "openjpeg-2.5.4.tar.gz",
+      "sha256": "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/openjpeg-2.5.4.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["OpenJPEG 2.5.4 statically linked into Pillow"],
+      "license_expression": "BSD-2-Clause",
+      "materials": [
+        {"member": "openjpeg-2.5.4/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Pillow's pinned source patch and the exact Windows build recipe are included in the pillow-13.0.0 entry."
+    },
+    {
+      "id": "pillow-harfbuzz-14.5.0",
+      "filename": "harfbuzz-14.5.0.tar.xz",
+      "sha256": "b7132e148358a45185c9feafd049dbaf243649d3c44414b3534d9c95d18592b9",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/harfbuzz-14.5.0.tar.xz"
+      ],
+      "required_for_release": true,
+      "components": ["HarfBuzz 14.5.0 statically linked into Pillow's FreeType build"],
+      "license_expression": "See COPYING and individual source-file notices",
+      "materials": [
+        {"member": "harfbuzz-14.5.0/COPYING", "output": "COPYING"}
+      ],
+      "notes": "Exact archive mirrored by pillow-depends at the immutable release-build commit."
+    },
+    {
+      "id": "pillow-libavif-1.4.2",
+      "filename": "libavif-1.4.2.tar.gz",
+      "sha256": "2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d",
+      "urls": [
+        "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libavif-1.4.2.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["libavif 1.4.2 statically linked into Pillow's _avif extension"],
+      "license_expression": "BSD-2-Clause",
+      "materials": [
+        {"member": "libavif-1.4.2/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "The Windows recipe builds local libsharpyuv, libyuv, AOM, and dav1d dependencies; AOM is covered by the existing aom-v3.14.1 entry."
+    },
+    {
+      "id": "pillow-dav1d-1.5.3",
+      "filename": "dav1d-1.5.3.tar.gz",
+      "sha256": "cbe212b02faf8c6eed5b6d55ef8a6e363aaab83f15112e960701a9c3df813686",
+      "urls": [
+        "https://code.videolan.org/videolan/dav1d/-/archive/1.5.3/dav1d-1.5.3.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["dav1d 1.5.3 statically linked into Pillow's libavif build"],
+      "license_expression": "BSD-2-Clause AND LicenseRef-Alliance-for-Open-Media-Patent-License-1.0",
+      "materials": [
+        {"member": "dav1d-1.5.3/COPYING", "output": "COPYING"},
+        {"member": "dav1d-1.5.3/doc/PATENTS", "output": "PATENTS"}
+      ],
+      "notes": "Exact commit/tag selected by libavif 1.4.2's local-dependency build."
+    },
+    {
+      "id": "pydantic-core-2.50.4",
+      "filename": "pydantic_core-2.50.4.tar.gz",
+      "sha256": "aead3b74b68396bf0feab5d57e050b730ded7df55853c1e048a87e00aaf033c6",
+      "urls": [
+        "https://files.pythonhosted.org/packages/9c/0f/34f9ce4ba701dd0b815033ef94d99b56f66200e578ee6052aa3ac26f064e/pydantic_core-2.50.4.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["pydantic-core 2.50.4 Rust extension module"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "pydantic_core-2.50.4/LICENSE", "output": "LICENSE"},
+        {"member": "pydantic_core-2.50.4/Cargo.lock", "output": "Cargo.lock"},
+        {"member": "pydantic_core-2.50.4/Cargo.toml", "output": "Cargo.toml"},
+        {"member": "pydantic_core-2.50.4/pyproject.toml", "output": "pyproject.toml"}
+      ],
+      "notes": "Official PyPI source distribution matching the locked wheel. Cargo.lock and the wheel's CycloneDX SBOM identify 101 registry crates with exact versions and checksums; the crate source/license bundle remains a release blocker."
+    },
+    {
+      "id": "pypdfium2-5.15.2",
+      "filename": "pypdfium2-5.15.2.tar.gz",
+      "sha256": "0185193bbdf0cc39f0bf31954c25f12edb81048bcb628ea4fc3dccf8d2ce2aef",
+      "urls": [
+        "https://files.pythonhosted.org/packages/fb/47/8555ff96dd676dd7b2029b8c98a8afd255f5f9eef4a2f4a0445566a323bb/pypdfium2-5.15.2.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["pypdfium2 5.15.2 Python bindings"],
+      "license_expression": "Apache-2.0 OR BSD-3-Clause",
+      "materials": [
+        {"member": "pypdfium2-5.15.2/LICENSES/Apache-2.0.txt", "output": "Apache-2.0.txt"},
+        {"member": "pypdfium2-5.15.2/LICENSES/BSD-3-Clause.txt", "output": "BSD-3-Clause.txt"},
+        {"member": "pypdfium2-5.15.2/setupsrc/build_toolchained.py", "output": "build_toolchained.py"}
+      ],
+      "notes": "Official PyPI source distribution matching the Python package. The exact Windows PDFium binary provenance is recorded separately by pypdfium2-build-a618c900."
+    },
+    {
+      "id": "pypdfium2-build-a618c900",
+      "filename": "pypdfium2-a618c900bc03.tar.gz",
+      "sha256": "9ffe9f7e9fa2e11fcb61803b8b6311121ea9637e93d2ad3bd30c017daf4535a7",
+      "urls": [
+        "https://codeload.github.com/pypdfium2-team/pypdfium2/tar.gz/a618c900bc03ab071e5ee8aea3c196a935cfa8a7"
+      ],
+      "required_for_release": true,
+      "components": ["pypdfium2 toolchained Windows build recipe and PDFium third-party license notices"],
+      "license_expression": "BSD-3-Clause AND third-party terms",
+      "materials": [
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/LICENSES/Apache-2.0.txt", "output": "LICENSES/Apache-2.0.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/LICENSES/BSD-3-Clause.txt", "output": "LICENSES/BSD-3-Clause.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/LICENSES/CC-BY-4.0.txt", "output": "LICENSES/CC-BY-4.0.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/pdfium.txt", "output": "BUILD_LICENSES/pdfium.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/pdfium-binaries.txt", "output": "BUILD_LICENSES/pdfium-binaries.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/abseil.txt", "output": "BUILD_LICENSES/abseil.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/agg23.txt", "output": "BUILD_LICENSES/agg23.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/dragonbox-Apache2-LLVM.txt", "output": "BUILD_LICENSES/dragonbox-Apache2-LLVM.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/dragonbox-Boost.txt", "output": "BUILD_LICENSES/dragonbox-Boost.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/fast_float.txt", "output": "BUILD_LICENSES/fast_float.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/freetype.txt", "output": "BUILD_LICENSES/freetype.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/harfbuzz.txt", "output": "BUILD_LICENSES/harfbuzz.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/highway.txt", "output": "BUILD_LICENSES/highway.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/icu.txt", "output": "BUILD_LICENSES/icu.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/lcms.txt", "output": "BUILD_LICENSES/lcms.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/libjpeg_turbo.ijg", "output": "BUILD_LICENSES/libjpeg_turbo.ijg"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/libjpeg_turbo.md", "output": "BUILD_LICENSES/libjpeg_turbo.md"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/libopenjpeg.txt", "output": "BUILD_LICENSES/libopenjpeg.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/libpng.txt", "output": "BUILD_LICENSES/libpng.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/libtiff.txt", "output": "BUILD_LICENSES/libtiff.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/pbin_and_sbuild/brotli.txt", "output": "BUILD_LICENSES/brotli.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/pbin_and_sbuild/libyuv.txt", "output": "BUILD_LICENSES/libyuv.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/simdutf.txt", "output": "BUILD_LICENSES/simdutf.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/BUILD_LICENSES/zlib.txt", "output": "BUILD_LICENSES/zlib.txt"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/setupsrc/build_toolchained.py", "output": "build_toolchained.py"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/.github/workflows/sbuild_one.yaml", "output": "sbuild_one.yaml"},
+        {"member": "pypdfium2-a618c900bc03ab071e5ee8aea3c196a935cfa8a7/patches/win/build.patch", "output": "patches/win/build.patch"}
+      ],
+      "notes": "The public upstream Actions run built the locked wheel's PDFium 159.0.8149.0 DLL from this commit using sourcebuild-toolchained. It pins PDFium commit 6688c576fd851f4159c6fae39396da50939de110 (tree 6f636697e0fc83833486c384a7906c960a4e0e81). The selected Windows DEPS material set and immutable replacement rebuild are tracked by the supplemental PDFium source set and technical release gates."
+    },
+    {
+      "id": "pyinstaller-6.22.3",
+      "filename": "pyinstaller-6.22.3.tar.gz",
+      "sha256": "05eb2f5615503e72939a7224d68b4aff572c6b0438ee4a17d0a4b481f399362d",
+      "urls": [
+        "https://files.pythonhosted.org/packages/63/41/f90302845945abd4ed647933ff5ee7c6ac93983187be67f897b6cb613331/pyinstaller-6.22.3.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["PyInstaller 6.22.3 and its precompiled Windows bootloaders"],
+      "license_expression": "GPL-2.0-or-later WITH Bootloader-exception",
+      "materials": [
+        {"member": "pyinstaller-6.22.3/COPYING.txt", "output": "COPYING.txt"},
+        {"member": "pyinstaller-6.22.3/bootloader/README.txt", "output": "bootloader-README.txt"},
+        {"member": "pyinstaller-6.22.3/bootloader/zlib/LICENSE", "output": "bootloader-zlib-LICENSE"},
+        {"member": "pyinstaller-6.22.3/bootloader/wscript", "output": "bootloader-wscript"}
+      ],
+      "notes": "The official sdist contains the complete bootloader source tree and build scripts corresponding to the precompiled Windows bootloaders shipped in the locked wheel."
+    },
+    {
+      "id": "cpython-3.14.10",
+      "filename": "Python-3.14.10.tar.xz",
+      "sha256": "de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032",
+      "urls": [
+        "https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz"
+      ],
+      "required_for_release": true,
+      "components": ["CPython 3.14.10 normal-GIL Windows x64 runtime bundled by PyInstaller"],
+      "license_expression": "Python-2.0",
+      "materials": [
+        {"member": "Python-3.14.10/LICENSE", "output": "LICENSE"},
+        {"member": "Python-3.14.10/Misc/externals.spdx.json", "output": "externals.spdx.json"},
+        {"member": "Python-3.14.10/PCbuild/get_externals.bat", "output": "get_externals.bat"},
+        {"member": "Python-3.14.10/PCbuild/tcltk.props", "output": "tcltk.props"}
+      ],
+      "notes": "Official CPython source release matching the Windows runtime selected by the locked build. PCbuild metadata pins the source-deps commits listed below."
+    },
+    {
+      "id": "cpython-bzip2-05301997",
+      "filename": "cpython-bzip2-05301997b2f9.tar.gz",
+      "sha256": "ab14accac86cdd92021d50465deeb221b476d6675bd1383d3c7fb83751c2e0a3",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/05301997b2f9590f49c672cf3dfd3d3dfa7ad521"
+      ],
+      "required_for_release": true,
+      "components": ["bzip2 1.0.8 used by CPython 3.14.10 on Windows"],
+      "license_expression": "bzip2-1.0.6",
+      "materials": [
+        {"member": "cpython-source-deps-05301997b2f9590f49c672cf3dfd3d3dfa7ad521/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-libffi-73b247f3",
+      "filename": "cpython-libffi-73b247f34ef3.tar.gz",
+      "sha256": "a9b2840c1b99a2b57746c50f1f2ab902420628111690ec420e7293ec1f502d7b",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/73b247f34ef3ae1859b8c2c34d321d34ebc5db15"
+      ],
+      "required_for_release": true,
+      "components": ["libffi 3.4.4 used by CPython 3.14.10 on Windows"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "cpython-source-deps-73b247f34ef3ae1859b8c2c34d321d34ebc5db15/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-openssl-9781f5eb",
+      "filename": "cpython-openssl-9781f5eb7034.tar.gz",
+      "sha256": "d3e2463b592f5cd611acc286b8e0101702fbede19ce30c673033cd8933eea002",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/9781f5eb703412922b70d69b4f1e10e54e1bd303"
+      ],
+      "required_for_release": true,
+      "components": ["OpenSSL 3.5.9 used by CPython 3.14.10 on Windows"],
+      "license_expression": "Apache-2.0",
+      "materials": [
+        {"member": "cpython-source-deps-9781f5eb703412922b70d69b4f1e10e54e1bd303/LICENSE.txt", "output": "LICENSE.txt"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-mpdecimal-48316ec0",
+      "filename": "cpython-mpdecimal-48316ec025c1.tar.gz",
+      "sha256": "2db089d12f3467f7ec6cc964e821faa18fb662c467b2fa713e32a39c374441e3",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/48316ec025c1ebe500854c332be0a12c640c7301"
+      ],
+      "required_for_release": true,
+      "components": ["mpdecimal 4.0.0 used by CPython 3.14.10 on Windows"],
+      "license_expression": "BSD-2-Clause",
+      "materials": [
+        {"member": "cpython-source-deps-48316ec025c1ebe500854c332be0a12c640c7301/COPYRIGHT.txt", "output": "COPYRIGHT.txt"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-sqlite-ef547e54",
+      "filename": "cpython-sqlite-ef547e549b49.tar.gz",
+      "sha256": "e8d069c4d94cca67809f2d38c299ecc596f93b00061db197c0562cdd042a3418",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/ef547e549b49a2822214ef7880c0ca212b32929e"
+      ],
+      "required_for_release": true,
+      "components": ["SQLite 3.50.4.0 amalgamation used by CPython 3.14.10 on Windows"],
+      "license_expression": "blessing",
+      "materials": [
+        {"member": "cpython-source-deps-ef547e549b49a2822214ef7880c0ca212b32929e/README.md", "output": "README.md"}
+      ],
+      "notes": "SQLite is dedicated to the public domain. This is the exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-tcl-53c758cb",
+      "filename": "cpython-tcl-53c758cbf2cc.tar.gz",
+      "sha256": "2ec3a0db72d1eb15096940ce67e226bc16a0719e12e554c7feb920eb40bd6f36",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/53c758cbf2cc178b359abc03fdd912c5e66ed74f"
+      ],
+      "required_for_release": true,
+      "components": ["Tcl 9.0.4.0 runtime bundled with CPython tkinter"],
+      "license_expression": "TCL",
+      "materials": [
+        {"member": "cpython-source-deps-53c758cbf2cc178b359abc03fdd912c5e66ed74f/license.terms", "output": "license.terms"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-tk-a6a5bee1",
+      "filename": "cpython-tk-a6a5bee1ef4b.tar.gz",
+      "sha256": "b913ff99cc8e0a930d1f3d6064b751fbd4180fa850fa287e6e25e26c379ab73e",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/a6a5bee1ef4b526b0d11200c84bc02e85d8ecc83"
+      ],
+      "required_for_release": true,
+      "components": ["Tk 9.0.4.1 runtime bundled with CPython tkinter"],
+      "license_expression": "TCL",
+      "materials": [
+        {"member": "cpython-source-deps-a6a5bee1ef4b526b0d11200c84bc02e85d8ecc83/license.terms", "output": "license.terms"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-xz-c6bc0c61",
+      "filename": "cpython-xz-c6bc0c612605.tar.gz",
+      "sha256": "115433c946ee069e857fd04cf41b38a4a74ed45d868a3b2e08ccd4a1f04f39d0",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/c6bc0c612605622aaef101a33a751f9de2ecc193"
+      ],
+      "required_for_release": true,
+      "components": ["xz/liblzma 5.2.5 used by CPython 3.14.10 on Windows"],
+      "license_expression": "0BSD AND GPL-2.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later",
+      "materials": [
+        {"member": "cpython-source-deps-c6bc0c612605622aaef101a33a751f9de2ecc193/COPYING", "output": "COPYING"},
+        {"member": "cpython-source-deps-c6bc0c612605622aaef101a33a751f9de2ecc193/COPYING.GPLv2", "output": "COPYING.GPLv2"},
+        {"member": "cpython-source-deps-c6bc0c612605622aaef101a33a751f9de2ecc193/COPYING.GPLv3", "output": "COPYING.GPLv3"},
+        {"member": "cpython-source-deps-c6bc0c612605622aaef101a33a751f9de2ecc193/COPYING.LGPLv2.1", "output": "COPYING.LGPLv2.1"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-zlib-ng-a502e047",
+      "filename": "cpython-zlib-ng-a502e047655c.tar.gz",
+      "sha256": "bdd663f25d83d29814bd903746392108b7bd5b880d101fc8a07aa3c12dd521f5",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/a502e047655c31db29601def76ad6539acacf43d"
+      ],
+      "required_for_release": true,
+      "components": ["zlib-ng 2.2.4 used by CPython 3.14.10 on Windows"],
+      "license_expression": "Zlib",
+      "materials": [
+        {"member": "cpython-source-deps-a502e047655c31db29601def76ad6539acacf43d/LICENSE.md", "output": "LICENSE.md"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "cpython-zstd-eef946ae",
+      "filename": "cpython-zstd-eef946ae8cf1.tar.gz",
+      "sha256": "21eb6a5658925a22148703284e70aa5603ce19ad688a116a2a3f08278c1e86bc",
+      "urls": [
+        "https://codeload.github.com/python/cpython-source-deps/tar.gz/eef946ae8cf1591c0e5cc5f43486210768647c2e"
+      ],
+      "required_for_release": true,
+      "components": ["zstd 1.5.7 used by CPython 3.14.10 on Windows"],
+      "license_expression": "BSD-3-Clause OR GPL-2.0-only",
+      "materials": [
+        {"member": "cpython-source-deps-eef946ae8cf1591c0e5cc5f43486210768647c2e/LICENSE", "output": "LICENSE"},
+        {"member": "cpython-source-deps-eef946ae8cf1591c0e5cc5f43486210768647c2e/COPYING", "output": "COPYING"}
+      ],
+      "notes": "Exact CPython source-deps commit pinned by the 3.14.10 Windows build metadata."
+    },
+    {
+      "id": "altgraph-0.17.5",
+      "filename": "altgraph-0.17.5.tar.gz",
+      "sha256": "c87b395dd12fabde9c99573a9749d67da8d29ef9de0125c7f536699b4a9bc9e7",
+      "urls": ["https://files.pythonhosted.org/packages/7e/f8/97fdf103f38fed6792a1601dbc16cc8aac56e7459a9fff08c812d8ae177a/altgraph-0.17.5.tar.gz"],
+      "required_for_release": true,
+      "components": ["altgraph 0.17.5 pure-Python source matching the locked wheel"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "altgraph-0.17.5/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "annotated-types-0.8.0",
+      "filename": "annotated_types-0.8.0.tar.gz",
+      "sha256": "13b2beaad985e05e2d6407ee4c4f35590b11f8d693a258a561055cac8f64cab7",
+      "urls": ["https://files.pythonhosted.org/packages/5f/56/a8120250d128bed162cd73c76d45f6ef9991f3e068f62a8ee060afa3104a/annotated_types-0.8.0.tar.gz"],
+      "required_for_release": true,
+      "components": ["annotated-types 0.8.0 pure-Python source matching the locked wheel"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "annotated_types-0.8.0/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "anyio-4.16.0",
+      "filename": "anyio-4.16.0.tar.gz",
+      "sha256": "59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb",
+      "urls": ["https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz"],
+      "required_for_release": true,
+      "components": ["AnyIO 4.16.0 pure-Python source matching the locked wheel"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "anyio-4.16.0/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "h11-0.16.0",
+      "filename": "h11-0.16.0.tar.gz",
+      "sha256": "4e35b956cf45792e4caa5885e69fba00bdbc6ffafbfa020300e549b208ee5ff1",
+      "urls": ["https://files.pythonhosted.org/packages/01/ee/02a2c011bdab74c6fb3c75474d40b3052059d95df7e73351460c8588d963/h11-0.16.0.tar.gz"],
+      "required_for_release": true,
+      "components": ["h11 0.16.0 pure-Python source matching the locked wheel"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "h11-0.16.0/LICENSE.txt", "output": "LICENSE.txt"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "httpcore-1.0.9",
+      "filename": "httpcore-1.0.9.tar.gz",
+      "sha256": "6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8",
+      "urls": ["https://files.pythonhosted.org/packages/06/94/82699a10bca87a5556c9c59b5963f2d039dbd239f25bc2a63907a05a14cb/httpcore-1.0.9.tar.gz"],
+      "required_for_release": true,
+      "components": ["httpcore 1.0.9 pure-Python source matching the locked wheel"],
+      "license_expression": "BSD-3-Clause",
+      "materials": [
+        {"member": "httpcore-1.0.9/LICENSE.md", "output": "LICENSE.md"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "httpx-0.28.1",
+      "filename": "httpx-0.28.1.tar.gz",
+      "sha256": "75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc",
+      "urls": ["https://files.pythonhosted.org/packages/b1/df/48c586a5fe32a0f01324ee087459e112ebb7224f646c0b5023f5e79e9956/httpx-0.28.1.tar.gz"],
+      "required_for_release": true,
+      "components": ["HTTPX 0.28.1 pure-Python source matching the locked wheel"],
+      "license_expression": "BSD-3-Clause",
+      "materials": [
+        {"member": "httpx-0.28.1/LICENSE.md", "output": "LICENSE.md"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "idna-3.20",
+      "filename": "idna-3.20.tar.gz",
+      "sha256": "a7db850025b95ded1eae8a46181a1a6c56c92c96f0e2b005d9ff8dc0210cab44",
+      "urls": ["https://files.pythonhosted.org/packages/f5/08/8eea9d4b8302028f3abb2c0813953f7aec26d33b7a8960ed760e65ff29fa/idna-3.20.tar.gz"],
+      "required_for_release": true,
+      "components": ["idna 3.20 pure-Python source matching the locked wheel"],
+      "license_expression": "BSD-3-Clause",
+      "materials": [
+        {"member": "idna-3.20/LICENSE.md", "output": "LICENSE.md"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "ollama-0.6.3",
+      "filename": "ollama-0.6.3.tar.gz",
+      "sha256": "41fc49a8095c4a75939c4c1f8582e4d0671692fb6eac2a5a7ede8c9872b67096",
+      "urls": ["https://files.pythonhosted.org/packages/b8/97/eeafe65594e4f4b25e443e068ef7d83aa3105b023e12e1c408c38669fc07/ollama-0.6.3.tar.gz"],
+      "required_for_release": true,
+      "components": ["ollama Python client 0.6.3 source matching the locked wheel"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "ollama-0.6.3/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release; this is the Python client, not the separately installed Ollama server."
+    },
+    {
+      "id": "packaging-26.3",
+      "filename": "packaging-26.3.tar.gz",
+      "sha256": "94edc256424af38762eb31306eed28beb9f0efc50a8837492c9d6fd6004aed79",
+      "urls": ["https://files.pythonhosted.org/packages/7d/fa/3944b40b07da9ce895c0e6303a5ab7d53da063554f534556b134a54d6093/packaging-26.3.tar.gz"],
+      "required_for_release": true,
+      "components": ["packaging 26.3 pure-Python source matching the locked wheel"],
+      "license_expression": "Apache-2.0 OR BSD-2-Clause",
+      "materials": [
+        {"member": "packaging-26.3/LICENSE", "output": "LICENSE"},
+        {"member": "packaging-26.3/LICENSE.APACHE", "output": "LICENSE.APACHE"},
+        {"member": "packaging-26.3/LICENSE.BSD", "output": "LICENSE.BSD"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "pefile-2024.8.26",
+      "filename": "pefile-2024.8.26.tar.gz",
+      "sha256": "3ff6c5d8b43e8c37bb6e6dd5085658d658a7a0bdcd20b6a07b1fcfc1c4e9d632",
+      "urls": ["https://files.pythonhosted.org/packages/03/4f/2750f7f6f025a1507cd3b7218691671eecfd0bbebebe8b39aa0fe1d360b8/pefile-2024.8.26.tar.gz"],
+      "required_for_release": true,
+      "components": ["pefile 2024.8.26 pure-Python source matching the locked wheel"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "pefile-2024.8.26/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "pydantic-2.14.3",
+      "filename": "pydantic-2.14.3.tar.gz",
+      "sha256": "1054f237f4d4733e5a30e1e2333bd33a2004ab9ab1510bd053a9a31bb48e232d",
+      "urls": ["https://files.pythonhosted.org/packages/b4/fc/1203d011145c98ddce3cd2f505bb54375ef8d43223053df6bfcf3c746f46/pydantic-2.14.3.tar.gz"],
+      "required_for_release": true,
+      "components": ["Pydantic 2.14.3 pure-Python source matching the locked wheel"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "pydantic-2.14.3/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "pyinstaller-hooks-contrib-2026.10",
+      "filename": "pyinstaller_hooks_contrib-2026.10.tar.gz",
+      "sha256": "7e906c659522e592a1680f30f709ffb6333277141a695926aa7190592205c5e3",
+      "urls": ["https://files.pythonhosted.org/packages/45/87/9a32062fb1296b43e866ec78313f887e12b09e6bc344c694647856bcd907/pyinstaller_hooks_contrib-2026.10.tar.gz"],
+      "required_for_release": true,
+      "components": ["PyInstaller hooks contrib 2026.10 source matching the locked wheel"],
+      "license_expression": "GPL-2.0-or-later AND Apache-2.0",
+      "materials": [
+        {"member": "pyinstaller_hooks_contrib-2026.10/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution. Standard hooks and runtime hooks have different file-scoped GPL-2.0-or-later and Apache-2.0 terms, both reproduced in LICENSE."
+    },
+    {
+      "id": "pywin32-ctypes-0.2.3",
+      "filename": "pywin32-ctypes-0.2.3.tar.gz",
+      "sha256": "d162dc04946d704503b2edc4d55f3dba5c1d539ead017afa00142c38b9885755",
+      "urls": ["https://files.pythonhosted.org/packages/85/9f/01a1a99704853cb63f253eea009390c88e7131c67e66a0a02099a8c917cb/pywin32-ctypes-0.2.3.tar.gz"],
+      "required_for_release": true,
+      "components": ["pywin32-ctypes 0.2.3 pure-Python source matching the locked wheel"],
+      "license_expression": "BSD-3-Clause",
+      "materials": [
+        {"member": "pywin32-ctypes-0.2.3/LICENSE.txt", "output": "LICENSE.txt"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "setuptools-84.2.1",
+      "filename": "setuptools-84.2.1.tar.gz",
+      "sha256": "3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc",
+      "urls": ["https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz"],
+      "required_for_release": true,
+      "components": ["setuptools 84.2.1 source and its vendored pure-Python dependencies matching the locked wheel"],
+      "license_expression": "MIT AND third-party terms",
+      "materials": [
+        {"member": "setuptools-84.2.1/LICENSE", "output": "LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE", "output": "vendor/autocommand/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/backports.tarfile-1.2.0.dist-info/LICENSE", "output": "vendor/backports.tarfile/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/importlib_metadata-8.7.1.dist-info/licenses/LICENSE", "output": "vendor/importlib_metadata/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/jaraco.text-4.0.0.dist-info/LICENSE", "output": "vendor/jaraco.text/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/jaraco_context-6.1.0.dist-info/licenses/LICENSE", "output": "vendor/jaraco_context/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/jaraco_functools-4.4.0.dist-info/licenses/LICENSE", "output": "vendor/jaraco_functools/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/more_itertools-10.8.0.dist-info/licenses/LICENSE", "output": "vendor/more_itertools/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE", "output": "vendor/packaging/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE.APACHE", "output": "vendor/packaging/LICENSE.APACHE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/packaging-26.3.dist-info/licenses/LICENSE.BSD", "output": "vendor/packaging/LICENSE.BSD"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/platformdirs-4.4.0.dist-info/licenses/LICENSE", "output": "vendor/platformdirs/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/tomli-2.4.0.dist-info/licenses/LICENSE", "output": "vendor/tomli/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/wheel-0.46.3.dist-info/licenses/LICENSE.txt", "output": "vendor/wheel/LICENSE.txt"},
+        {"member": "setuptools-84.2.1/setuptools/_vendor/zipp-3.23.0.dist-info/licenses/LICENSE", "output": "vendor/zipp/LICENSE"},
+        {"member": "setuptools-84.2.1/setuptools/config/NOTICE", "output": "setuptools/config/NOTICE"},
+        {"member": "setuptools-84.2.1/setuptools/config/_validate_pyproject/NOTICE", "output": "setuptools/config/_validate_pyproject/NOTICE"}
+      ],
+      "notes": "Official PyPI source distribution; every vendored dependency license shipped in the sdist is extracted into the release notice set."
+    },
+    {
+      "id": "typing-extensions-4.16.0",
+      "filename": "typing_extensions-4.16.0.tar.gz",
+      "sha256": "dc983d19a509c94dba722ee6abd33940f7c05a89e243c47e907eb4db6f1a43e5",
+      "urls": ["https://files.pythonhosted.org/packages/f6/cc/6253133b5bb138fc3306cebfbda2c520f545d36b5be2c7255cc528bb45d6/typing_extensions-4.16.0.tar.gz"],
+      "required_for_release": true,
+      "components": ["typing-extensions 4.16.0 pure-Python source matching the locked wheel"],
+      "license_expression": "PSF-2.0",
+      "materials": [
+        {"member": "typing_extensions-4.16.0/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "typing-inspection-0.4.5",
+      "filename": "typing_inspection-0.4.5.tar.gz",
+      "sha256": "7f16c411e7930dc79596d42ab44672a3fe5f60eb34b781a1647e7872363120c7",
+      "urls": ["https://files.pythonhosted.org/packages/ff/50/0195198eb1d75bab716bb0a813abea4cc394bfa17a92a189f021a34859af/typing_inspection-0.4.5.tar.gz"],
+      "required_for_release": true,
+      "components": ["typing-inspection 0.4.5 pure-Python source matching the locked wheel"],
+      "license_expression": "MIT",
+      "materials": [
+        {"member": "typing_inspection-0.4.5/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution for the exact locked release."
+    },
+    {
+      "id": "certifi-2026.10.23",
+      "filename": "certifi-2026.10.23.tar.gz",
+      "sha256": "a9895e6e2758b371e0545e321a3a8fd1fcfd9829ada8824a936dfb16aaaf36cd",
+      "urls": [
+        "https://files.pythonhosted.org/packages/fd/11/b524cbd9bbdaca58608e4cf4053fd463417549e1959fa8d3aa18319f9555/certifi-2026.10.23.tar.gz"
+      ],
+      "required_for_release": true,
+      "components": ["certifi 2026.10.23 MPL-covered source"],
+      "license_expression": "MPL-2.0",
+      "materials": [
+        {"member": "certifi-2026.10.23/LICENSE", "output": "LICENSE"}
+      ],
+      "notes": "Official PyPI source distribution matching the installed release package."
+    }
+  ],
+  "package_source_map": {
+    "altgraph": ["altgraph-0.17.5"],
+    "annotated-types": ["annotated-types-0.8.0"],
+    "anyio": ["anyio-4.16.0"],
+    "certifi": ["certifi-2026.10.23"],
+    "h11": ["h11-0.16.0"],
+    "httpcore": ["httpcore-1.0.9"],
+    "httpx": ["httpx-0.28.1"],
+    "idna": ["idna-3.20"],
+    "numpy": [
+      "numpy-2.5.4",
+      "scipy-openblas64-build-78fc0eaf",
+      "openblas-446c436e",
+      "gcc-10.3.0",
+      "rtools-ucrt-c5344cc8"
+    ],
+    "ollama": ["ollama-0.6.3"],
+    "opencv-python": [
+      "opencv-python-5.0.0.93",
+      "opencv-ffmpeg-plugin-source-a0a660fc",
+      "opencv-3rdparty-ffmpeg-06dc20ca",
+      "ffmpeg-n7.1",
+      "libvpx-v1.16.0",
+      "aom-v3.14.1",
+      "openh264-v2.5.0"
+    ],
+    "packaging": ["packaging-26.3"],
+    "pefile": ["pefile-2024.8.26"],
+    "pillow": [
+      "pillow-13.0.0",
+      "pillow-libjpeg-turbo-3.2.0",
+      "pillow-zlib-ng-2.3.3",
+      "pillow-xz-5.8.4",
+      "pillow-libwebp-1.6.0",
+      "pillow-tiff-4.7.2",
+      "pillow-libpng-1.6.58",
+      "pillow-brotli-1.2.0",
+      "pillow-freetype-2.14.3",
+      "pillow-lcms2-2.19.1",
+      "pillow-openjpeg-2.5.4",
+      "pillow-harfbuzz-14.5.0",
+      "pillow-libavif-1.4.2",
+      "pillow-dav1d-1.5.3",
+      "pillow-libyuv-644251f",
+      "aom-v3.14.1"
+    ],
+    "pillow-heif": [
+      "pillow-heif-1.8.1",
+      "libheif-1.23.6",
+      "libde265-1.1.3",
+      "x265-4.3",
+      "gcc-16.2.0",
+      "mingw-w64-4564ee4b5063",
+      "msys2-mingw-packages-7c4b39d9"
+    ],
+    "pydantic": ["pydantic-2.14.3"],
+    "pydantic-core": [
+      "pydantic-core-2.50.4",
+      "pydantic-core-2.50.4-cargo-vendor"
+    ],
+    "pyinstaller": ["pyinstaller-6.22.3"],
+    "pyinstaller-hooks-contrib": ["pyinstaller-hooks-contrib-2026.10"],
+    "pypdfium2": [
+      "pypdfium2-5.15.2",
+      "pypdfium2-build-a618c900",
+      "pdfium-6688c576",
+      "pdfium-159.0.8149.0-windows-toolchained-deps"
+    ],
+    "pywin32-ctypes": ["pywin32-ctypes-0.2.3"],
+    "setuptools": ["setuptools-84.2.1"],
+    "typing-extensions": ["typing-extensions-4.16.0"],
+    "typing-inspection": ["typing-inspection-0.4.5"]
+  },
+  "supplemental_source_sets": [
+    {
+      "id": "pydantic-core-2.50.4-cargo-vendor",
+      "parent_source_id": "pydantic-core-2.50.4",
+      "manifest": "pydantic_core_cargo_sources.json",
+      "preparer": "tools/prepare_pydantic_cargo_sources.py",
+      "source_archive_count": 101,
+      "extracted_license_material_count": 182,
+      "notes": "Cargo.lock-derived crates.io source archives are hash-pinned and the dedicated preparer verifies the full set offline, including supplemental license files absent from published crate archives."
+    },
+    {
+      "id": "pdfium-159.0.8149.0-windows-toolchained-deps",
+      "parent_source_id": "pdfium-6688c576",
+      "manifest": "pdfium_deps_sources.json",
+      "binary_material_audit": "pdfium_binary_materials_audit.json",
+      "attachment": "pdfium-deps",
+      "preparer": "tools/prepare_pdfium_material_bundle.py",
+      "git_archive_count": 29,
+      "binary_material_archive_count": 13,
+      "deps_evidence_count": 4,
+      "notes": "Preserves the exact selected Git archives, CIPD/GCS/bootstrap binaries, and recursive DEPS evidence. Attachment verification does not resolve the separately recorded corresponding-source and reproducibility blockers."
+    }
+  ],
+  "git_sources": [
+    {
+      "id": "pillow-libyuv-644251f",
+      "filename": "libyuv-644251f252a8.tar.gz",
+      "sha256": "ccc11fbb02077b9385a37606d9edce34eb5e588b5626c894eb1e883c9c2da114",
+      "size": 591838,
+      "repository": "https://chromium.googlesource.com/libyuv/libyuv",
+      "commit": "644251f252a84bf8ce91ff0aca86a9b16b069ab8",
+      "tree": "ba22b636166dc16532fcc9d5a9524117432d1782",
+      "archive_prefix": "libyuv-644251f252a84bf8ce91ff0aca86a9b16b069ab8/",
+      "required_for_release": true,
+      "components": ["libyuv statically linked into Pillow's libavif build"],
+      "license_expression": "BSD-3-Clause AND LicenseRef-WebM-Patent-License-1.0",
+      "materials": [
+        {"member": "libyuv-644251f252a84bf8ce91ff0aca86a9b16b069ab8/LICENSE", "output": "LICENSE"},
+        {"member": "libyuv-644251f252a84bf8ce91ff0aca86a9b16b069ab8/PATENTS", "output": "PATENTS"}
+      ],
+      "notes": "The upstream Gitiles tar endpoint is not byte-stable. The preparer fetches and verifies this exact commit and tree, runs git archive, and canonicalizes GNU gzip -n's operating-system byte before accepting the reviewed SHA-256."
+    },
+    {
+      "id": "pdfium-6688c576",
+      "filename": "pdfium-6688c576fd85.tar.gz",
+      "sha256": "b2fadafaba7af188d525809b8316019a4cef7c66283f1aadc731143cfba1e5c9",
+      "size": 10614434,
+      "repository": "https://pdfium.googlesource.com/pdfium",
+      "commit": "6688c576fd851f4159c6fae39396da50939de110",
+      "tree": "6f636697e0fc83833486c384a7906c960a4e0e81",
+      "archive_prefix": "pdfium-6688c576fd851f4159c6fae39396da50939de110/",
+      "required_for_release": true,
+      "components": ["PDFium 159.0.8149.0 compiled into pypdfium2_raw/pdfium.dll"],
+      "license_expression": "BSD-3-Clause AND third-party terms",
+      "materials": [
+        {"member": "pdfium-6688c576fd851f4159c6fae39396da50939de110/LICENSE", "output": "LICENSE"},
+        {"member": "pdfium-6688c576fd851f4159c6fae39396da50939de110/README.md", "output": "README.md"},
+        {"member": "pdfium-6688c576fd851f4159c6fae39396da50939de110/DEPS", "output": "DEPS"}
+      ],
+      "notes": "The upstream Gitiles tar endpoint returned different bytes for the same commit. The preparer verifies the exact commit/tree and deterministic archive hash. The selected DEPS repositories and binary build materials are retained and verified in the supplemental PDFium material attachment."
+    },
+    {
+      "id": "rtools-ucrt-c5344cc8",
+      "filename": "rtools-ucrt-c5344cc8.tar.gz",
+      "sha256": "5bd30d370e8d866e8aefe4ae37f5ef6574087d617f20d03f0358b0c04377672e",
+      "size": 101676,
+      "repository": "https://github.com/r-windows/rtools-ucrt.git",
+      "commit": "c5344cc8c7e310ee4eee513b2381af2e75d65cb9",
+      "tree": "7bcb99432ff560b997c58e570b353f9db2b02a4a",
+      "archive_prefix": "rtools-ucrt-c5344cc8/",
+      "required_for_release": true,
+      "components": ["Exact Rtools UCRT GCC 10.3.0-9804 PKGBUILD and complete patch set used to build NumPy's OpenBLAS toolchain"],
+      "license_expression": "BSD-2-Clause AND GPL-3.0-or-later WITH GCC-exception-3.1",
+      "materials": [
+        {"member": "rtools-ucrt-c5344cc8/LICENSE", "output": "LICENSE"},
+        {"member": "rtools-ucrt-c5344cc8/mingw-w64-gcc/PKGBUILD", "output": "mingw-w64-gcc-PKGBUILD"}
+      ],
+      "notes": "Both archived Rtools GCC/GFortran 10.3.0-9804 packages declare PKGBUILD SHA-256 388dcdcbaac1236f6665b60bd6f68620133e3bdf9d369bdec1ac80234dbf9538 in .BUILDINFO. It exactly matches this commit's recipe; the archive retains every referenced GCC patch."
+    }
+  ],
+  "release_blockers": [
+    {
+      "id": "final-windows-lock-not-cross-checked",
+      "resolved": false,
+      "description": "The final Windows lock and downloaded wheel hashes must be checked against the target wheel hashes and component versions recorded here."
+    },
+    {
+      "id": "final-pyinstaller-binary-inventory-not-cross-checked",
+      "resolved": false,
+      "description": "The completed Windows PyInstaller directory must be scanned after locking dependencies to prove that every bundled native/copyleft file is covered by this source inventory."
+    },
+    {
+      "id": "cpython-windows-runtime-artifact-not-pinned",
+      "resolved": false,
+      "description": "CPython 3.14.10 source, Windows dependency commits, official normal-GIL x64 ZIP URL/size/SHA-256, official release metadata pinned by size/SHA-256, 37 runtime PE hashes, and Windows LICENSE.txt are pinned. It remains unresolved until the final PyInstaller inventory proves that every runtime binary came from that exact reviewed artifact."
+    },
+    {
+      "id": "all-compiled-python-dependencies-not-source-audited",
+      "resolved": false,
+      "description": "This aggregate technical gate is finalized only after every named compiled-source attachment, toolchain archive, runtime transform, rebuilt-binary, and final PE-inventory blocker below is resolved and each dedicated offline verifier is rerun against the final bundle. Legal sufficiency remains a separate manual release-readiness decision."
+    },
+    {
+      "id": "all-locked-python-package-sources-not-audited",
+      "resolved": true,
+      "description": "Every package in the 24-package standard Windows lock and 23-package Store lock has an exact wheel target and corresponding source mapping. All 16 previously uncovered pure-Python sdists were downloaded, SHA-256 verified, and checked for required license materials."
+    },
+    {
+      "id": "vcs-source-packaging-not-implemented",
+      "resolved": true,
+      "description": "The preparer now fetches the exact PDFium and libyuv commits, verifies their Git trees, creates canonical git-archive plus GNU-gzip bundles, and checks the reviewed size, SHA-256, and license materials. Unstable Gitiles archive responses are never accepted."
+    },
+    {
+      "id": "pdfium-material-bundle-not-attached",
+      "resolved": false,
+      "description": "The reviewed PDFium material set must be attached to the generated main source bundle and independently reverified: 29 deterministic Git archives, seven CIPD packages, three GCS objects, three observed bootstrap/hook inputs, four DEPS evidence files, and the fail-closed binary-material source/license audit."
+    },
+    {
+      "id": "pdfium-deps-source-bundle-incomplete",
+      "resolved": false,
+      "description": "The exact PDFium root and selected Windows DEPS material set must be attached, independently reverified, used by the immutable archive-driven rebuild, and bound to the replacement runtime DLL. Legal review of CIPD/GCS redistribution, corresponding-source/source-offer, licenses, and notices remains outside this technical blocker."
+    },
+    {
+      "id": "pdfium-rebuilt-binary-not-integrated",
+      "resolved": false,
+      "description": "The final EasySort bundle must replace the wheel-provided pypdfium2_raw/pdfium.dll with the immutable archive-driven rebuild, pass the bound Windows PDF smoke test, retain the exact rebuild evidence, and classify the replacement hash through the final PE inventory and SPDX SBOM."
+    },
+    {
+      "id": "pydantic-cargo-vendor-bundle-not-attached",
+      "resolved": false,
+      "description": "The dedicated pydantic-core source set now hash-pins and offline-verifies 101 crates and 182 extracted license materials. Release orchestration must still run tools/prepare_pydantic_cargo_sources.py and attach its output alongside the main corresponding-source bundle."
+    },
+    {
+      "id": "numpy-toolchain-runtime-review-incomplete",
+      "resolved": false,
+      "description": "NumPy's OpenBLAS DLL is byte-identical to scipy-openblas64 0.3.34.106.0. The exact Rtools UCRT GCC 10.3.0-9804 PKGBUILD and complete patch set are now hash-bound to the archived package BUILDINFO. NumPy's private msvcp140.dll, Microsoft's exact 14.40 runtime terms, and the official Store VCLibs framework identity are pinned; release remains blocked until the Store transform removes that DLL, the transformed wheel origin and final binary inventory verify, and a packaged Windows VCLibs load smoke test passes. The standard ZIP still requires separate Microsoft downstream-redistribution review."
+    },
+    {
+      "id": "ffmpeg-lgpl-relink-build-not-reproduced",
+      "resolved": false,
+      "description": "The archived OpenCV FFmpeg build/relink recipe has structurally verified Linux build evidence with a pinned base, exact installed package inventory, and reviewed tool versions, but the Windows smoke/relink exercise for the exact release artifact is still pending. Complete Ubuntu package-archive retention is tracked by a separate blocker."
+    },
+    {
+      "id": "ffmpeg-build-toolchain-archives-not-retained",
+      "resolved": false,
+      "description": "The FFmpeg build pins the exact Ubuntu 24.04 linux/amd64 OCI base digest and immutable snapshot 20261114T180000Z, and fails if the exact 329-entry installed dpkg inventory, 190-entry source-package inventory, twelve reviewed compiler/linker/build package versions, or six tool banners drift. The protected workflow now retains every exact .deb, corresponding source package, per-package copyright file, signed Packages/Sources indexes, InRelease files, and archive keyring, and verifies their complete signed hash chain offline. This committed trust manifest remains unresolved by design; ffmpeg_relink.py attach may resolve only the generated release manifest after the retained archive passes verification before and after copying and is bound to the same derived image ID/build evidence."
+    }
+  ]
+}

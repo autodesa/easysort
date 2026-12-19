@@ -1,0 +1,166 @@
+# SPDX-FileCopyrightText: 2026 autodesa
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Test MSIX Windows SDK toolchain
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "*.py"
+      - "**/*.py"
+      - "*.md"
+      - "requirements*.txt"
+      - "requirements*.lock"
+      - "release/**"
+      - "tools/**"
+      - "tests/**"
+      - ".github/workflows/**"
+      - "packaging/msix/**"
+      - "tools/build_msix.py"
+      - "tools/audit_local_network_policy.py"
+      - "release/local_only_network_policy.json"
+      - "release/windows_python_runtime_manifest.json"
+      - "requirements-windows-store.lock"
+      - "tools/prepare_windows_python_runtime.py"
+      - "tools/prepare_pydantic_cargo_sources.py"
+      - "tools/prepare_third_party_sources.py"
+      - "tools/release_integrity.py"
+      - "tools/verify_msix_roundtrip.py"
+      - "tools/run_wack.py"
+      - "tests/test_build_msix.py"
+      - "tests/test_audit_local_network_policy.py"
+      - "tests/test_release_integrity.py"
+      - "tests/test_verify_msix_roundtrip.py"
+      - "tests/test_run_wack.py"
+      - ".github/workflows/test-msix-toolchain-windows.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  makeappx-roundtrip:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache the fixed Python runtime and Store wheelhouse
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .release-cache/python
+            .windows-store-wheelhouse
+          key: msix-python-wheelhouse-${{ hashFiles('release/windows_python_runtime_manifest.json', 'requirements-windows-store.lock') }}
+
+      - name: Provision Python and install the exact Store dependencies
+        shell: pwsh
+        run: |
+          py.exe -3 tools/prepare_windows_python_runtime.py `
+            --output .python-runtime `
+            --cache .release-cache/python
+          if ($LASTEXITCODE -ne 0) {
+            throw "The fixed Python runtime could not be verified against the reviewed manifest."
+          }
+          $basePython = (Resolve-Path ".python-runtime/python.exe").Path
+          & $basePython -c "import sys; assert sys.version_info[:3] == (3, 14, 10); assert getattr(sys, '_is_gil_enabled', lambda: True)()"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The provisioned runtime is not normal-GIL CPython 3.14.10."
+          }
+          & $basePython -m venv --clear .build-store-venv
+          if ($LASTEXITCODE -ne 0) {
+            throw "The separate Store build environment could not be created."
+          }
+          $buildPython = (Resolve-Path ".build-store-venv/Scripts/python.exe").Path
+          & $buildPython -c "import sys; assert sys.prefix != sys.base_prefix; assert sys.version_info[:3] == (3, 14, 10)"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Store build environment is invalid."
+          }
+          & $buildPython -m pip download `
+            --disable-pip-version-check `
+            --dest .windows-store-wheelhouse `
+            --only-binary=:all: `
+            --platform win_amd64 `
+            --python-version 3.14 `
+            --implementation cp `
+            --abi cp314 `
+            --no-deps `
+            --require-hashes `
+            -r requirements-windows-store.lock
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact Store wheel download failed."
+          }
+          & $buildPython -m pip install `
+            --disable-pip-version-check `
+            --no-index `
+            --find-links .windows-store-wheelhouse `
+            --require-hashes `
+            --only-binary=:all: `
+            -r requirements-windows-store.lock
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact Store dependencies could not be installed."
+          }
+          "RUNTIME_PYTHON=$buildPython" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run MSIX and WACK wrapper tests
+        run: >-
+          & "$env:RUNTIME_PYTHON" -m unittest
+          tests.test_build_msix
+          tests.test_audit_local_network_policy
+          tests.test_verify_msix_roundtrip
+          tests.test_run_wack
+          -v
+
+      - name: Pack, unpack, and compare a development-only fixture
+        run: >-
+          & "$env:RUNTIME_PYTHON" tools/verify_msix_roundtrip.py smoke
+          --work-dir artifacts/msix-toolchain-smoke
+
+      - name: Confirm Windows App Certification Kit availability
+        run: '& "$env:RUNTIME_PYTHON" tools/run_wack.py locate'
+
+      - name: Verify unsigned smoke evidence
+        shell: pwsh
+        run: |
+          $root = "artifacts/msix-toolchain-smoke"
+          $required = @(
+            "$root/EasySort-toolchain-smoke-unsigned.msix",
+            "$root/EasySort-toolchain-smoke-unsigned.msix.sha256",
+            "$root/EasySort-toolchain-smoke-unsigned.msix.roundtrip.json",
+            "$root/unpacked/AppxManifest.xml"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "MSIX SDK smoke output is missing: $path"
+            }
+          }
+          $evidence = Get-Content `
+            -LiteralPath "$root/EasySort-toolchain-smoke-unsigned.msix.roundtrip.json" `
+            -Raw | ConvertFrom-Json
+          if (-not $evidence.unsigned -or $evidence.strict_release_gates) {
+            throw "Smoke evidence must remain unsigned and development-only."
+          }
+
+      - name: Reverify the immutable Python runtime
+        shell: pwsh
+        run: |
+          py.exe -3 tools/prepare_windows_python_runtime.py `
+            --output .python-runtime `
+            --cache .release-cache/python `
+            --verify-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "The fixed Python runtime changed during MSIX validation."
+          }
+
+      # This fixture only proves the SDK pack/unpack path. It is deliberately
+      # not uploaded, signed, submitted, or treated as a release candidate.

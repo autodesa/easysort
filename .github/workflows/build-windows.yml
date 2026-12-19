@@ -1,0 +1,327 @@
+# SPDX-FileCopyrightText: 2026 autodesa
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Build Windows development package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache the fixed Python runtime and reviewed sources
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .release-cache
+          key: release-inputs-${{ hashFiles('release/windows_python_runtime_manifest.json', 'release/third_party_sources.json', 'release/pydantic_core_cargo_sources.json') }}
+
+      - name: Provision the exact reviewed Python runtime
+        shell: pwsh
+        run: |
+          py.exe -3 tools/prepare_windows_python_runtime.py `
+            --output .python-runtime `
+            --cache .release-cache/python
+          if ($LASTEXITCODE -ne 0) {
+            throw "The fixed Python runtime could not be verified against the reviewed manifest."
+          }
+          $basePython = (Resolve-Path ".python-runtime/python.exe").Path
+          & $basePython -c "import sys; assert sys.version_info[:3] == (3, 14, 10); assert getattr(sys, '_is_gil_enabled', lambda: True)()"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The provisioned runtime is not normal-GIL CPython 3.14.10."
+          }
+          & $basePython -m venv --clear .build-venv
+          if ($LASTEXITCODE -ne 0) {
+            throw "The separate normal-profile build environment could not be created."
+          }
+          $buildPython = (Resolve-Path ".build-venv/Scripts/python.exe").Path
+          & $buildPython -c "import sys; assert sys.prefix != sys.base_prefix; assert sys.version_info[:3] == (3, 14, 10)"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The normal-profile build environment is invalid."
+          }
+          "RUNTIME_PYTHON=$buildPython" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Cache the exact Windows wheelhouse
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .windows-wheelhouse
+          key: windows-wheelhouse-${{ hashFiles('requirements-windows.lock') }}
+
+      - name: Download the exact Windows wheels
+        run: >-
+          & "$env:RUNTIME_PYTHON" -m pip download
+          --disable-pip-version-check
+          --dest .windows-wheelhouse
+          --only-binary=:all:
+          --platform win_amd64
+          --python-version 3.14
+          --implementation cp
+          --abi cp314
+          --no-deps
+          --require-hashes
+          -r requirements-windows.lock
+
+      - name: Install build dependencies
+        run: >-
+          & "$env:RUNTIME_PYTHON" -m pip install
+          --disable-pip-version-check
+          --no-index
+          --find-links .windows-wheelhouse
+          --require-hashes
+          --only-binary=:all:
+          -r requirements-windows.lock
+
+      - name: Verify the Windows dependency lock
+        run: |
+          & "$env:RUNTIME_PYTHON" tools/windows_lock.py verify
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Windows dependency lock is invalid."
+          }
+          & "$env:RUNTIME_PYTHON" tools/prepare_windows_wheelhouse.py --output .windows-wheelhouse
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact Windows wheelhouse could not be prepared."
+          }
+          & "$env:RUNTIME_PYTHON" tools/prepare_windows_wheelhouse.py --output .windows-wheelhouse --verify-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact Windows wheelhouse did not reproduce."
+          }
+          & "$env:RUNTIME_PYTHON" -m pip check
+          if ($LASTEXITCODE -ne 0) {
+            throw "The installed Windows dependency set is inconsistent."
+          }
+
+      - name: Run unit tests
+        run: '& "$env:RUNTIME_PYTHON" -m unittest discover -s tests -v'
+
+      - name: Build the Windows application
+        run: '& "$env:RUNTIME_PYTHON" -m PyInstaller --noconfirm --clean EasySort.spec'
+
+      - name: Smoke test the packaged worker
+        shell: pwsh
+        run: |
+          & "dist/EasySort/EasySortWorker.exe" --help
+          if ($LASTEXITCODE -ne 0) {
+            throw "Packaged worker smoke test failed with exit code $LASTEXITCODE"
+          }
+          & "dist/EasySort/EasySortWorker.exe" `
+            --pdf-smoke-test "tests/fixtures/pdfium-smoke.pdf"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Packaged PDF smoke test failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Verify and package the application
+        shell: pwsh
+        run: |
+          & "$env:RUNTIME_PYTHON" tools/build_compliance.py `
+            --output "dist/EasySort" `
+            --lock "requirements-windows.lock" `
+            --runtime-manifest "release/windows_python_runtime_manifest.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Third-party license collection failed with exit code $LASTEXITCODE"
+          }
+
+          & "$env:RUNTIME_PYTHON" tools/prepare_third_party_sources.py `
+            --lock "requirements-windows.lock" `
+            --profile standard `
+            --output "dist/EasySort/Third-Party Sources" `
+            --cache ".release-cache" `
+            --allow-release-blockers
+          if ($LASTEXITCODE -ne 0) {
+            throw "Third-party source preparation failed with exit code $LASTEXITCODE"
+          }
+          & "$env:RUNTIME_PYTHON" tools/prepare_pydantic_cargo_sources.py prepare `
+            --main-source-bundle "dist/EasySort/Third-Party Sources" `
+            --output "dist/EasySort/Third-Party Sources/pydantic-core-cargo" `
+            --cache ".release-cache/cargo"
+          if ($LASTEXITCODE -ne 0) {
+            throw "pydantic-core Cargo source preparation failed with exit code $LASTEXITCODE"
+          }
+          & "$env:RUNTIME_PYTHON" tools/prepare_pydantic_cargo_sources.py verify `
+            --main-source-bundle "dist/EasySort/Third-Party Sources" `
+            --output "dist/EasySort/Third-Party Sources/pydantic-core-cargo"
+          if ($LASTEXITCODE -ne 0) {
+            throw "pydantic-core Cargo source verification failed with exit code $LASTEXITCODE"
+          }
+          Copy-Item -LiteralPath "release/README.md" `
+            -Destination "dist/EasySort/Third-Party Sources/README.md"
+
+          Copy-Item -LiteralPath "LICENSE" -Destination "dist/EasySort/LICENSE"
+          Copy-Item -LiteralPath "LICENSE.md" -Destination "dist/EasySort/LICENSE.md"
+          Copy-Item -LiteralPath "SOURCE_CODE.md" -Destination "dist/EasySort/SOURCE_CODE.md"
+          Copy-Item -LiteralPath "STORE_EULA.md" -Destination "dist/EasySort/STORE_EULA.md"
+          Copy-Item -LiteralPath "PRIVACY.md" -Destination "dist/EasySort/PRIVACY.md"
+          Copy-Item -LiteralPath "release/windows_python_runtime_manifest.json" `
+            -Destination "dist/EasySort/WINDOWS-PYTHON-RUNTIME-MANIFEST.json"
+          Copy-Item -LiteralPath ".python-runtime/LICENSE.txt" `
+            -Destination "dist/EasySort/PYTHON-RUNTIME-LICENSE.txt"
+          Copy-Item -LiteralPath "STORE_RELEASE_CHECKLIST.md" -Destination "dist/EasySort/STORE_RELEASE_CHECKLIST.md"
+          Copy-Item -LiteralPath "requirements-windows.lock" -Destination "dist/EasySort/requirements-windows.lock"
+          Copy-Item -LiteralPath ".windows-wheelhouse/wheelhouse-manifest.json" `
+            -Destination "dist/EasySort/WINDOWS-WHEELHOUSE-MANIFEST.json"
+          Copy-Item -LiteralPath "USER_GUIDE.md" -Destination "dist/EasySort/USER_GUIDE.md"
+          Copy-Item -LiteralPath "USER_GUIDE.ja.md" -Destination "dist/EasySort/USER_GUIDE.ja.md"
+          Copy-Item -LiteralPath "USER_GUIDE.zh-CN.md" -Destination "dist/EasySort/USER_GUIDE.zh-CN.md"
+
+          $sourceChanges = @(git status --porcelain --untracked-files=normal)
+          if ($sourceChanges.Count -ne 0) {
+            throw "The source tree changed during the official build: $($sourceChanges -join ', ')"
+          }
+          git archive --format=zip `
+            --output="dist/EasySort/EasySort-Source.zip" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) {
+            throw "The corresponding-source archive could not be created."
+          }
+
+          $lockHash = (Get-FileHash -LiteralPath "requirements-windows.lock" -Algorithm SHA256).Hash.ToLowerInvariant()
+          @(
+            "EasySort development build metadata"
+            "License: GPL-3.0-or-later"
+            "Build-Profile: standard"
+            "Source-Commit: $env:GITHUB_SHA"
+            "Source-Repository: https://github.com/$env:GITHUB_REPOSITORY"
+            "Source-Tree: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+            "Source-Archive-URL: https://github.com/$env:GITHUB_REPOSITORY/archive/$($env:GITHUB_SHA).zip"
+            "Application-Source-Archive-In-Package: EasySort-Source.zip"
+            "Dependency-Lock: requirements-windows.lock"
+            "Dependency-Lock-SHA256: $lockHash"
+            "Dependency-Wheelhouse-Manifest: WINDOWS-WHEELHOUSE-MANIFEST.json"
+            "Python-Runtime-Manifest: WINDOWS-PYTHON-RUNTIME-MANIFEST.json"
+            "Python-Runtime-License: PYTHON-RUNTIME-LICENSE.txt"
+            "Third-Party-Source-Manifest: Third-Party Sources/manifest.json"
+            "Pydantic-Cargo-Source-Manifest: Third-Party Sources/pydantic-core-cargo/manifest.json"
+            "Automated-Release-Content-Verified: false - protected verification has not run"
+            "Public-Release-Ready: false - resolve every release_blocker first"
+          ) | Set-Content -LiteralPath "dist/EasySort/BUILD-INFO.txt" -Encoding utf8
+
+          & "$env:RUNTIME_PYTHON" tools/audit_windows_binaries.py `
+            --bundle "dist/EasySort" `
+            --output "dist/EasySort/WINDOWS-BINARY-INVENTORY.json" `
+            --policy "release/windows_binary_source_map.json" `
+            --source-manifest "dist/EasySort/Third-Party Sources/manifest.json" `
+            --lock "requirements-windows.lock" `
+            --wheelhouse ".windows-wheelhouse" `
+            --runtime-manifest "release/windows_python_runtime_manifest.json" `
+            --allow-incomplete `
+            --resolve-source-blocker
+          if ($LASTEXITCODE -ne 0) {
+            throw "Windows binary inventory failed with exit code $LASTEXITCODE"
+          }
+
+          $requiredFiles = @(
+            "dist/EasySort/EasySort.exe",
+            "dist/EasySort/EasySortWorker.exe",
+            "dist/EasySort/LICENSE",
+            "dist/EasySort/LICENSE.md",
+            "dist/EasySort/SOURCE_CODE.md",
+            "dist/EasySort/STORE_EULA.md",
+            "dist/EasySort/PRIVACY.md",
+            "dist/EasySort/WINDOWS-PYTHON-RUNTIME-MANIFEST.json",
+            "dist/EasySort/PYTHON-RUNTIME-LICENSE.txt",
+            "dist/EasySort/STORE_RELEASE_CHECKLIST.md",
+            "dist/EasySort/requirements-windows.lock",
+            "dist/EasySort/WINDOWS-WHEELHOUSE-MANIFEST.json",
+            "dist/EasySort/BUILD-INFO.txt",
+            "dist/EasySort/WINDOWS-BINARY-INVENTORY.json",
+            "dist/EasySort/EasySort-Source.zip",
+            "dist/EasySort/THIRD_PARTY_NOTICES.md",
+            "dist/EasySort/Third-Party Licenses/manifest.json",
+            "dist/EasySort/Third-Party Sources/manifest.json",
+            "dist/EasySort/Third-Party Sources/README.md",
+            "dist/EasySort/Third-Party Sources/pydantic_core_cargo_sources.json",
+            "dist/EasySort/Third-Party Sources/pydantic-core-cargo/manifest.json",
+            "dist/EasySort/Third-Party Sources/pydantic-core-cargo/THIRD_PARTY_NOTICES.md",
+            "dist/EasySort/USER_GUIDE.md",
+            "dist/EasySort/USER_GUIDE.ja.md",
+            "dist/EasySort/USER_GUIDE.zh-CN.md"
+          )
+          foreach ($requiredFile in $requiredFiles) {
+            if (-not (Test-Path -LiteralPath $requiredFile -PathType Leaf)) {
+              throw "Required build output was not created: $requiredFile"
+            }
+          }
+
+          $pdfiumLicenseRoot = `
+            "dist/EasySort/Third-Party Licenses/python/pypdfium2-5.15.2"
+          if (-not (Test-Path -LiteralPath $pdfiumLicenseRoot -PathType Container)) {
+            throw "The pypdfium2/PDFium license directory was not included in the package."
+          }
+          $requiredPdfiumLicenseFiles = @(
+            "Apache-2.0.txt",
+            "BSD-3-Clause.txt",
+            "pdfium.txt",
+            "pdfium-binaries.txt"
+          )
+          foreach ($licenseFile in $requiredPdfiumLicenseFiles) {
+            $match = Get-ChildItem -LiteralPath $pdfiumLicenseRoot -Recurse -File |
+              Where-Object { $_.Name -eq $licenseFile } |
+              Select-Object -First 1
+            if ($null -eq $match) {
+              throw "Required pypdfium2/PDFium license file is missing: $licenseFile"
+            }
+          }
+
+          $obsoletePyMuPdfFiles = Get-ChildItem -LiteralPath "dist/EasySort" -Recurse -File |
+            Where-Object { $_.Name -match "(?i)pymupdf|libmupdf" }
+          if ($obsoletePyMuPdfFiles) {
+            $paths = ($obsoletePyMuPdfFiles.FullName -join ", ")
+            throw "Obsolete PyMuPDF files remain in the package: $paths"
+          }
+
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          $archive = "artifacts/EasySort-Windows-x64-development.zip"
+          Compress-Archive -Path "dist/EasySort/*" -DestinationPath $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  EasySort-Windows-x64-development.zip" |
+            Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
+
+          $wheelArchive = "artifacts/EasySort-Windows-x64-wheelhouse.zip"
+          Compress-Archive -Path ".windows-wheelhouse/*" -DestinationPath $wheelArchive
+          $wheelHash = (Get-FileHash -LiteralPath $wheelArchive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$wheelHash  EasySort-Windows-x64-wheelhouse.zip" |
+            Set-Content -LiteralPath "$wheelArchive.sha256" -Encoding ascii
+
+          Copy-Item -LiteralPath ".release-cache/python/python-3.14.10-amd64.zip" `
+            -Destination "artifacts/python-3.14.10-amd64.zip"
+          Copy-Item -LiteralPath ".release-cache/python/windows-3.14.10.json" `
+            -Destination "artifacts/windows-3.14.10.json"
+          $runtimeHash = (Get-FileHash -LiteralPath "artifacts/python-3.14.10-amd64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$runtimeHash  python-3.14.10-amd64.zip" |
+            Set-Content -LiteralPath "artifacts/python-3.14.10-amd64.zip.sha256" -Encoding ascii
+
+      - name: Reverify the immutable Python runtime
+        shell: pwsh
+        run: |
+          py.exe -3 tools/prepare_windows_python_runtime.py `
+            --output .python-runtime `
+            --cache .release-cache/python `
+            --verify-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "The fixed Python runtime changed during the build."
+          }
+
+      - name: Upload the Windows package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EasySort-Windows-x64-development
+          path: |
+            artifacts/EasySort-Windows-x64-development.zip
+            artifacts/EasySort-Windows-x64-development.zip.sha256
+            artifacts/EasySort-Windows-x64-wheelhouse.zip
+            artifacts/EasySort-Windows-x64-wheelhouse.zip.sha256
+            artifacts/python-3.14.10-amd64.zip
+            artifacts/python-3.14.10-amd64.zip.sha256
+            artifacts/windows-3.14.10.json
+          if-no-files-found: error
+          retention-days: 14

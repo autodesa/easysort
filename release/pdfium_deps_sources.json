@@ -1,0 +1,246 @@
+{
+  "schema_version": 1,
+  "id": "pdfium-159.0.8149.0-windows-toolchained-deps",
+  "parent_source_id": "pdfium-6688c576",
+  "parent_version": "159.0.8149.0",
+  "parent_commit": "6688c576fd851f4159c6fae39396da50939de110",
+  "parent_tree": "6f636697e0fc83833486c384a7906c960a4e0e81",
+  "parent_source_filename": "pdfium-6688c576fd85.tar.gz",
+  "parent_source_sha256": "b2fadafaba7af188d525809b8316019a4cef7c66283f1aadc731143cfba1e5c9",
+  "parent_source_size": 10614434,
+  "root_deps_member": "pdfium-6688c576fd851f4159c6fae39396da50939de110/DEPS",
+  "root_deps_sha256": "02062f151f59f1d9db49549ffd1ae1f7e79e5f609d8025dbc971a833da0cf379",
+  "build_recipe_source_id": "pypdfium2-build-a618c900",
+  "build_profile": {
+    "origin": "sourcebuild-toolchained",
+    "host_os": "win",
+    "host_cpu": "x64",
+    "custom_vars": {
+      "checkout_configuration": "minimal"
+    },
+    "environment": {
+      "DEPOT_TOOLS_WIN_TOOLCHAIN": "0"
+    },
+    "release_runner_evidence": {
+      "workflow_execution_commit": "03134b8716ca8791cefedb3ed7e3db12bbe865dd",
+      "checked_out_build_recipe_commit": "a618c900bc03ab071e5ee8aea3c196a935cfa8a7",
+      "runner_image": "windows-2025-vs2026",
+      "runner_image_version": "20261103.298.1",
+      "runner_image_provisioner_commit": "15dbd9ccb5dbf34fae002b6ed1a2670f52df37bc",
+      "windows_sdk_install_action": "aceebd61475568479ce68465d0849f5de9a0bfe9",
+      "windows_sdk": "10.0.28000.0",
+      "windows_sdk_features": [
+        "OptionId.WindowsDesktopDebuggers",
+        "OptionId.DesktopCPPx64"
+      ],
+      "observed_msvc_tools_version": "14.51.36231"
+    },
+    "gn_args": {
+      "use_glib": false,
+      "use_siso": false,
+      "is_debug": false,
+      "treat_warnings_as_errors": false,
+      "is_component_build": false,
+      "pdf_is_standalone": true,
+      "pdf_use_partition_alloc": false,
+      "pdf_enable_v8": false,
+      "pdf_enable_xfa": false,
+      "pdf_use_skia": false
+    }
+  },
+  "bootstrap_depot_tools": {
+    "repository": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",
+    "revision": "UNPINNED_HEAD",
+    "resolved": false,
+    "reconstruction_candidate_commit": "96a7c1418eedaa6bea333a8941e8a0078681b4d0",
+    "reconstruction_candidate_tree": "9ba7576a582a14c51138d0537ef3e01facbe167b",
+    "reconstruction_archive_filename": "depot_tools-96a7c1418eed.tar.gz",
+    "reconstruction_archive_sha256": "3efa48d650f6bf1108109e43c956dc7be3516b7601a4ab695ffa3cf7d0737f36",
+    "reconstruction_archive_size": 1811587,
+    "release_evidence": {
+      "github_run_id": 42640517128,
+      "github_job_id": 129240809321,
+      "job_url": "https://github.com/pypdfium2-team/pypdfium2/actions/runs/42640517128/job/129240809321",
+      "job_started_at": "2026-11-09T15:03:30Z",
+      "clone_logged_at": "2026-11-09T15:06:25.6791456Z",
+      "last_candidate_commit_at": "2026-11-09T01:22:41Z",
+      "next_public_commit": "9310029f0ffc92b02c81ccfa9ca092c0efb01736",
+      "next_public_commit_at": "2026-11-09T17:13:37Z",
+      "logged_cipd_client_revision": "43615ea9acdcc6c1c213c5c7a30a568fdeb7c3dc",
+      "downloaded_job_log_sha256": "ac25c49e97ba19b3f5688eef9f8063641a955a9ecbcf771bfab08a340b41d2e5"
+    },
+    "actual_revision_proven": false,
+    "notes": "Public timing and the logged CIPD client revision support the reconstruction candidate, but the job did not log `git rev-parse HEAD`. It therefore does not cryptographically prove which bootstrap commit executed. pypdfium2 setupsrc/build_toolchained.py clones depot_tools without a revision and its wrappers auto-update; the separately selected third_party/depot_tools DEPS pin does not identify the bootstrap code that executed the sync."
+  },
+  "build_recipe_files": {
+    "setupsrc/build_toolchained.py": "7b1649fbcd3b896e5ffb0e6782d86836ccba787c505396b8d0d1f69a0c07a27d",
+    "setupsrc/base.py": "011f785e28f160e87bc26c1e2c9478c80673b5b4e6486e383f74b5661ec59a2c",
+    ".github/workflows/sbuild_one.yaml": "4c05ac46860d617a175509af7cd70b75b00a2def9f50865c33b52d616fc07eee"
+  },
+  "observed_auxiliary_materials": [
+    {
+      "id": "bootstrap-cipd-client-windows-amd64",
+      "type": "bootstrap_binary",
+      "version": "git_revision:43615ea9acdcc6c1c213c5c7a30a568fdeb7c3dc",
+      "url": "https://chrome-infra-packages.appspot.com/client?platform=windows-amd64&version=git_revision:43615ea9acdcc6c1c213c5c7a30a568fdeb7c3dc",
+      "archive_filename": "cipd-client-windows-amd64.exe",
+      "sha256": "9c4873c55a480eced9309eb2567ad852cec72aa13eb7d348029584054075483a",
+      "size": 25724928,
+      "source_mapping_complete": false
+    },
+    {
+      "id": "bootstrap-cpython3-windows-amd64",
+      "type": "cipd",
+      "package": "infra/3pp/tools/cpython3/windows-amd64",
+      "version": "version:2@3.11.8.chromium.35",
+      "instance_id": "EfwGjXJshOrpv0PsG7VqQ1_r2tusJOaoCg2LjarBnVAC",
+      "archive_filename": "bootstrap-cpython-windows.cipd",
+      "sha256": "11fc068d726c84eae9bf43ec1bb56a435febdadbac24e6a80a0d8b8daac19d50",
+      "size": 19711639,
+      "source_mapping_complete": false
+    },
+    {
+      "id": "pdfium-test-fonts-hook",
+      "type": "legacy_gcs",
+      "bucket": "chromium-fonts",
+      "object_name": "cd96fc55dc243f6c6f4cb63ad117cad6cd48dceb",
+      "archive_filename": "pdfium-test-fonts.tar.gz",
+      "sha1": "cd96fc55dc243f6c6f4cb63ad117cad6cd48dceb",
+      "sha256": "ec973eccd669d417fbf2d0a4dac730744a3174268ff062db5451b55c82bc3492",
+      "size": 26759650,
+      "source_mapping_complete": false
+    }
+  ],
+  "observed_auxiliary_material_count": 3,
+  "git_archive_inventory": {
+    "filename": "git-inventory.json",
+    "sha256": "e7dab11f860a18efad834ff38f5825a2edca87a436771bb7cdbe360b8c844eba",
+    "size": 15929,
+    "archive_count": 29
+  },
+  "dependencies": [
+    {"origin": "pdfium/DEPS", "path": "base/allocator/partition_allocator", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/base/allocator/partition_allocator.git", "commit": "2b864a17731ee7ae5a994ea308178da1e444ba29", "tree": "273bf5daeedcd79613ae4bdcf851e2265d0aee88"},
+    {"origin": "pdfium/DEPS", "path": "build", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/build.git", "commit": "0c62137b8623a3fab2c6aa5d7c94f719b3aa31f6", "tree": "bd311f5bef7d4a29a17692b3bd6df545b76fc132"},
+    {"origin": "pdfium/DEPS", "path": "buildtools", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/buildtools.git", "commit": "d0d4c192e3c718016b3a0c5d44ccec632bccfe96", "tree": "b92b8d013577d509c37761e19908e4d3a0be06b6"},
+    {"origin": "pdfium/DEPS", "path": "buildtools/win", "type": "cipd", "package": "gn/gn/windows-amd64", "version": "git_revision:98f6dd2be85d0eba8f31ee3ad1def5402383cff3", "archive_filename": "gn.cipd", "sha256": "63134a8f9f3b607ca2d6b2d9f698801c24ba34976b4da47343fe48444faee131", "size": 1284894},
+    {"origin": "pdfium/DEPS", "path": "third_party/abseil-cpp", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/third_party/abseil-cpp.git", "commit": "56722f9eb6f40fb1a140caffd36e8f1f61b57aaf", "tree": "60b2fb90dce2a5abe31f3ed86f044da5f2f9850c"},
+    {"origin": "pdfium/DEPS", "path": "third_party/brotli", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/third_party/brotli.git", "commit": "803ac71664ad62af1de39ff55e63ebbe07006fc8", "tree": "f3535d7331310a17cea4ec25926da26c8c376fd9"},
+    {"origin": "pdfium/DEPS", "path": "third_party/clang-format/script", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/clang/tools/clang-format.git", "commit": "9f796802e5d633c96dbe97e0b6683d5e62594f9f", "tree": "5f33aa6fa9d255066a8d13ed0135ae5ac67c75a6"},
+    {"origin": "pdfium/DEPS", "path": "third_party/cpython3/host", "type": "cipd", "package": "infra/3pp/tools/cpython3/${{platform}}", "version": "version:3@3.11.9.chromium.38", "archive_filename": "cpython-windows.cipd", "sha256": "8c83d1aa0e044fe2023bf5e43aec12696f266f07d88962790836fc42eeeadb89", "size": 19926225},
+    {"origin": "pdfium/DEPS", "path": "third_party/cpython3/linux-amd64", "type": "cipd", "package": "infra/3pp/tools/cpython3/linux-amd64", "version": "version:3@3.11.9.chromium.38", "archive_filename": "cpython-linux.cipd", "sha256": "b7b8a0a6d171b8918fda51aee1d6ffeb0c8a14c791fb1d0bc5d7454c8c9d949b", "size": 48644009},
+    {"origin": "pdfium/DEPS", "path": "third_party/depot_tools", "type": "git", "repository": "https://chromium.googlesource.com/chromium/tools/depot_tools.git", "commit": "a03dfbf7f2d1cefa2795d81d59ca4f16c8616a8f", "tree": "48325b6ac5ec2493f423b476b6c4708467b71d72"},
+    {"origin": "pdfium/DEPS", "path": "third_party/dragonbox/src", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/jk-jeon/dragonbox.git", "commit": "beeeef91cf6fef89a4d4ba5e95d47ca64ccb3a44", "tree": "176383f02746d0248e7b04409367f691cc231cef"},
+    {"origin": "pdfium/DEPS", "path": "third_party/fast_float/src", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/fastfloat/fast_float.git", "commit": "42f254836ee416ffcf2f4e6576260003ac33d48c", "tree": "3a319ac45a0905d1ddfb4b6886f38116c890313b"},
+    {"origin": "pdfium/DEPS", "path": "third_party/freetype/src", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/third_party/freetype2.git", "commit": "25167984d2435930f9178e8d9d2ca3bdfa71a4e7", "tree": "b3d83d732fb00877aa109702a1f2140d7fe297ff"},
+    {"origin": "pdfium/DEPS", "path": "third_party/googletest/src", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/google/googletest.git", "commit": "0b656495436f57212be8700794a3d5fb14000c5f", "tree": "c5d17828ac79df040a8ff8b3e1b422089454de2a"},
+    {"origin": "pdfium/DEPS", "path": "third_party/harfbuzz/src", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/harfbuzz/harfbuzz.git", "commit": "ff36703b95013ec1d437e6038e1aa7c881275f4e", "tree": "d9b39abc24585364880f1674371a258787415d14"},
+    {"origin": "pdfium/DEPS", "path": "third_party/highway/src", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/google/highway.git", "commit": "2607d3b5b0113992fe84d3848859eae13b3b52c1", "tree": "e240dc0bc54afd953256adbe67eb2f267beb9d86"},
+    {"origin": "pdfium/DEPS", "path": "third_party/icu", "type": "git", "repository": "https://chromium.googlesource.com/chromium/deps/icu.git", "commit": "a0ea93436c528ca316a6e698e483e258839101a5", "tree": "04bfde7cc52a998fbf0da80334745952f8c59cf6"},
+    {"origin": "pdfium/DEPS", "path": "third_party/instrumented_libs", "type": "git", "repository": "https://chromium.googlesource.com/chromium/third_party/instrumented_libraries.git", "commit": "83128b60913a82a39d01055312687a27bb959b59", "tree": "9c6b177a4a1875d814909a389b840a6476c38726"},
+    {"origin": "pdfium/DEPS", "path": "third_party/libc++/src", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxx.git", "commit": "9ba7713d3a0f1e179904c984bb626748b15e57d6", "tree": "afbfd4cfd7e42492da2c738ed3ffe6c24c1355b2"},
+    {"origin": "pdfium/DEPS", "path": "third_party/libc++abi/src", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libcxxabi.git", "commit": "ce814c994055b107c631c310b1c668e3714c0704", "tree": "6dd1593ede9f30e12c2ed35a1c22efd8d0bd81be"},
+    {"origin": "pdfium/DEPS", "path": "third_party/libjpeg_turbo", "type": "git", "repository": "https://chromium.googlesource.com/chromium/deps/libjpeg_turbo.git", "commit": "640f254ad0fa03f6b1f29f89b7dd9366f2f6e533", "tree": "cddc4a33897ebf52326f564a2ec1cc9dd09f3b50"},
+    {"origin": "pdfium/DEPS", "path": "third_party/libpng", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/third_party/libpng.git", "commit": "0179a807421cf96731cdfa10008bba04fda243c1", "tree": "0320e4adc5fbeef17819952156df3275ad5e5af7"},
+    {"origin": "pdfium/DEPS", "path": "third_party/libyuv", "type": "git", "repository": "https://chromium.googlesource.com/libyuv/libyuv.git", "commit": "1e2e3a35993609da1d89ac170b907719d555f4b3", "tree": "313229116ae21b74e71e2440d3e42b047de62a39"},
+    {"origin": "pdfium/DEPS", "path": "third_party/llvm-build/Release+Asserts", "type": "gcs", "bucket": "chromium-browser-clang", "object_name": "Win/clang-llvmorg-24-init-14453-ge063be79-1.tar.xz", "archive_filename": "pdfium-gcs-clang.tar.xz", "sha256": "08abce6e1d01c2fff9b25a09e36d9976296f27842196f96411b8220364481818", "size": 52783904},
+    {"origin": "pdfium/DEPS", "path": "third_party/llvm-libc/src", "type": "git", "repository": "https://chromium.googlesource.com/external/github.com/llvm/llvm-project/libc.git", "commit": "d8f2045008e230f3c5f50095d918c11f1997e477", "tree": "b86b82d24a466ca1fbb1738a3f09e9bf2372c5da"},
+    {"origin": "pdfium/DEPS", "path": "third_party/nasm", "type": "git", "repository": "https://chromium.googlesource.com/chromium/deps/nasm.git", "commit": "525a09a813be0f75b646ee93fc2a31c27b87d722", "tree": "d6d4d137fd4e885d7efe55b38308c7b0b4495784"},
+    {"origin": "pdfium/DEPS", "path": "third_party/ninja", "type": "cipd", "package": "infra/3pp/tools/ninja/${{platform}}", "version": "version:3@1.12.1.chromium.4", "archive_filename": "ninja.cipd", "sha256": "0cf1cb1b9d2b8d2d14a9fd38b984f17dd853115db682880b21ceee45e91deb50", "size": 318551},
+    {"origin": "pdfium/DEPS", "path": "third_party/rust-toolchain", "type": "gcs", "bucket": "chromium-browser-clang", "object_name": "Win/rust-toolchain-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c-6-llvmorg-24-init-14453-ge063be79.tar.xz", "archive_filename": "pdfium-gcs-rust.tar.xz", "sha256": "9e519f453f7fea971f531b7e4c5a8e686081b9647d7660deb0641efac306840f", "size": 426696244},
+    {"origin": "pdfium/DEPS", "path": "third_party/simdutf", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/third_party/simdutf", "commit": "f7356eed293f8208c40b3c1b344a50bd70971983", "tree": "6123564324038cf176c37fbd3dfac2bbee1deb32"},
+    {"origin": "pdfium/DEPS", "path": "third_party/siso/cipd", "type": "cipd", "package": "build/siso/${{platform}}", "version": "git_revision:dfc32e4edca158cff2b64a1658ee3940f0116b3a", "archive_filename": "siso.cipd", "sha256": "bdc14c729a8f715ddb3060ce5d0780ca20302c6ac95d6eda0eed8e004e6fbd35", "size": 31927902},
+    {"origin": "pdfium/DEPS", "path": "third_party/test_fonts", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/third_party/test_fonts.git", "commit": "7f51783942943e965cd56facf786544ccfc07713", "tree": "7d8a8ab400ae28ff251c0feaf7116693b7e5ae5d"},
+    {"origin": "pdfium/DEPS", "path": "third_party/zlib", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/third_party/zlib.git", "commit": "9f9f52c60a14e8e772fb561029ae0a121fef7609", "tree": "93a8650ff92d1d3a6f4697a155587e8d239b423e"},
+    {"origin": "pdfium/DEPS", "path": "tools/clang", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/tools/clang", "commit": "7ea1bdeeaf498a513c77b66667e56f6f41f9f0b3", "tree": "9f79a57da2e5a220e3322634cc70b99537c39747"},
+    {"origin": "pdfium/DEPS", "path": "tools/code_coverage", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/tools/code_coverage.git", "commit": "084f00efb99dc9a1726ed68cc2e05d25bc52802b", "tree": "8583304f67f34fe427513889e83b469f08867ea0"},
+    {"origin": "pdfium/DEPS", "path": "tools/memory", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/tools/memory", "commit": "3d4610fc0dd49053c0395bc2825dfc6ac72ab64e", "tree": "ab69053516b284b1f214676a1b14cf8dc6ccc060"},
+    {"origin": "pdfium/DEPS", "path": "tools/resultdb", "type": "cipd", "package": "infra/tools/result_adapter/${{platform}}", "version": "git_revision:5fb3ca203842fd691cab615453f8e5a14302a1d8", "archive_filename": "result-adapter.cipd", "sha256": "dc0ab83e5de1c4a0284a7934bc439bb450f31e430d4c05a416e9921e03136685", "size": 12699039},
+    {"origin": "pdfium/DEPS", "path": "tools/skia_goldctl/win", "type": "cipd", "package": "skia/tools/goldctl/windows-amd64", "version": "git_revision:d528c7cb34ccc8dc701485b2ec6981044203bed5", "archive_filename": "goldctl.cipd", "sha256": "5627f5e2c9e87bff9f29c3298fd26ca8a37512fbb588fd47f44249c1ddd0565a", "size": 24235322},
+    {"origin": "pdfium/DEPS", "path": "tools/win", "type": "git", "repository": "https://chromium.googlesource.com/chromium/src/tools/win.git", "commit": "d72db9e3040567a7589e00c0ad7ddf25c3b070bc", "tree": "d8511d2b0e0752c0beeecd4a276a3bcaa9708584"},
+    {"origin": "buildtools/DEPS", "path": "win-format", "type": "gcs", "bucket": "chromium-clang-format", "object_name": "fb0bcaf406ad6f0bd6b4a6347d2abe78a94fb13e", "archive_filename": "pdfium-gcs-clang-format.exe", "sha256": "ee7a1f89733de23daf8ee035f8aebafa52410c9f4dd1f05ee12a95ce517a0953", "size": 3799552, "output_file": "clang-format.exe"}
+  ],
+  "selected_hooks": [
+    {
+      "name": "disable_depot_tools_selfupdate",
+      "action": ["python3", "third_party/depot_tools/update_depot_tools_toggle.py", "--disable"]
+    },
+    {
+      "name": "win_toolchain",
+      "action": ["python3", "build/vs_toolchain.py", "update", "--force"]
+    },
+    {
+      "name": "test_fonts",
+      "action": ["python3", "third_party/depot_tools/download_from_google_storage.py", "--no_resume", "--extract", "--bucket", "chromium-fonts", "-s", "third_party/test_fonts/test_fonts.tar.gz.sha1"]
+    },
+    {
+      "name": "lastchange",
+      "action": ["python3", "build/util/lastchange.py", "-o", "build/util/LASTCHANGE"]
+    },
+    {
+      "name": "configure_reclient_cfgs",
+      "action": ["python3", "buildtools/reclient_cfgs/configure_reclient_cfgs.py", "--rbe_instance", "projects/rbe-chrome-untrusted/instances/default_instance", "--rewrapper_cfg_project", "", "--skip_remoteexec_cfg_fetch", "--quiet"]
+    },
+    {
+      "name": "configure_siso",
+      "action": ["python3", "build/config/siso/configure_siso.py", "--rbe_instance", "projects/rbe-chrome-untrusted/instances/default_instance"]
+    }
+  ],
+  "recursive_deps": [
+    {
+      "path": "build",
+      "repository": "https://chromium.googlesource.com/chromium/src/build.git",
+      "commit": "0c62137b8623a3fab2c6aa5d7c94f719b3aa31f6",
+      "tree": "bd311f5bef7d4a29a17692b3bd6df545b76fc132",
+      "evidence_filename": "build.DEPS",
+      "deps_sha256": "e176dda7f3465b0bdc092919d0d4848d41cfabbe0ed74b601af6d0c7fe36bf8e",
+      "selected_material_count": 0
+    },
+    {
+      "path": "buildtools",
+      "repository": "https://chromium.googlesource.com/chromium/src/buildtools.git",
+      "commit": "d0d4c192e3c718016b3a0c5d44ccec632bccfe96",
+      "tree": "b92b8d013577d509c37761e19908e4d3a0be06b6",
+      "evidence_filename": "buildtools.DEPS",
+      "deps_sha256": "4dcba4832a9144fab0e68de9d04c7e1ae9dbaee96edf7edba1dbc18d1f5431ae",
+      "selected_material_count": 1
+    },
+    {
+      "path": "third_party/instrumented_libs",
+      "repository": "https://chromium.googlesource.com/chromium/third_party/instrumented_libraries.git",
+      "commit": "83128b60913a82a39d01055312687a27bb959b59",
+      "tree": "9c6b177a4a1875d814909a389b840a6476c38726",
+      "evidence_filename": "instrumented_libs.DEPS",
+      "deps_sha256": "edff47ea8f97e21241f0859a9eb44e2ef4ef066194d8c9e90e45cd58543ae94c",
+      "selected_material_count": 0
+    }
+  ],
+  "material_counts": {
+    "git": 29,
+    "cipd": 7,
+    "gcs": 3,
+    "total": 39
+  },
+  "complete": false,
+  "release_blockers": [
+    {
+      "id": "pdfium-bootstrap-depot-tools-unpinned",
+      "resolved": false,
+      "description": "The published pypdfium2 toolchained recipe cloned bootstrap depot_tools at mutable HEAD; the executed commit has not been proven from immutable build evidence."
+    },
+    {
+      "id": "pdfium-selected-materials-not-archived",
+      "resolved": false,
+      "description": "The 29 selected Git repositories, seven CIPD packages, and three GCS objects have exact local archive hashes recorded here, but the verified archive set and its still-incomplete corresponding-source/license mappings have not been attached to a release source bundle."
+    },
+    {
+      "id": "pdfium-cipd-gcs-corresponding-sources-not-mapped",
+      "resolved": false,
+      "description": "The build inputs distributed through CIPD/GCS still need exact corresponding-source and complete license-material mappings, especially the Clang, Rust, Python, GN, Ninja, Siso, result_adapter, goldctl, and clang-format binaries."
+    },
+    {
+      "id": "pdfium-final-gn-input-closure-not-proven",
+      "resolved": false,
+      "description": "The gclient-selected superset is recorded, but the final patched GN/Ninja input closure and its relationship to the shipped pdfium.dll have not been independently reproduced and verified offline."
+    }
+  ]
+}

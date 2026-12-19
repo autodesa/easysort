@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "numpy_distribution": {
+    "name": "numpy",
+    "version": "2.5.4",
+    "bundled_runtime": {
+      "filename_pattern": "^msvcp140-[0-9a-f]{32}\\.dll$",
+      "filename": "msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll",
+      "sha256": "a4c2229bdc2a2a630acdc095b4d86008e5c3e3bc7773174354f3da4f5beb9cde",
+      "size": 575056,
+      "file_version": "14.40.33810.0",
+      "license_file": "release/legal/MICROSOFT_VISUAL_CPP_2015_2022_RUNTIME_14.40.rtf",
+      "license_sha256": "8facd2af82a812f1107b5ef0362b28ff0648ff8d8eb237e888a9b1a0ed21847c",
+      "license_size": 9179,
+      "license_normalization": "Removed one terminal NUL byte and converted CRLF to LF; legal text is unchanged"
+    },
+    "expected_importers": [
+      {
+        "wheel_member": "numpy/_core/_multiarray_umath.cp314-win_amd64.pyd",
+        "size": 3865600,
+        "before_sha256": "71521656365044a41c155d5e7c2caa47cef75a5e120e93afb82c928484aa82a7",
+        "after_sha256": "7656ff7e5f5edc409a10828978991eb87b030b1b88aec611b51d4df79ff90254",
+        "required_exports": [
+          "?_Xbad_function_call@std@@YAXXZ",
+          "?_Xlength_error@std@@YAXPEBD@Z"
+        ]
+      },
+      {
+        "wheel_member": "numpy/fft/_pocketfft_umath.cp314-win_amd64.pyd",
+        "size": 276480,
+        "before_sha256": "3095ab2b0c0196fe435de9c9c2a8536b12caa6937438fa63cdbab29fc5d618d9",
+        "after_sha256": "4990cdc844502f063d706c5eb111f6c353822506ab6e644a28ffb6d698ab4dc5",
+        "required_exports": [
+          "?_Xlength_error@std@@YAXPEBD@Z"
+        ]
+      }
+    ]
+  },
+  "store_framework": {
+    "documentation_url": "https://learn.microsoft.com/en-us/troubleshoot/cpp/c-runtime-packages-desktop-bridge",
+    "name": "Microsoft.VCLibs.140.00.UWPDesktop",
+    "publisher": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+    "min_version": "14.0.33321.0",
+    "replacement_import": "msvcp140.dll",
+    "reference_appx": {
+      "url": "https://download.microsoft.com/download/4/7/c/47c6134b-d61f-4024-83bd-b9c9ea951c25/Microsoft.VCLibs.x64.14.00.Desktop.appx",
+      "filename": "Microsoft.VCLibs.x64.14.00.Desktop.appx",
+      "sha256": "b56a9101f706f9d95f815f5b7fa6efbac972e86573d378b96a07cff5540c5961",
+      "size": 6764349,
+      "identity_version": "14.0.33321.0",
+      "msvcp140_sha256": "6fdc2c6fc1362c317ed65ae331dda329d4d03826feb8d79d635eaf8ba49764bc",
+      "msvcp140_size": 563232
+    },
+    "reviewed_required_exports": [
+      "?_Xbad_function_call@std@@YAXXZ",
+      "?_Xlength_error@std@@YAXPEBD@Z"
+    ]
+  },
+  "microsoft_redistributable_evidence": {
+    "version": "14.40.33810.0",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/1754ea58-11a6-44ab-a262-696e194ce543/3642E3F95D50CC193E4B5A0B0FFBF7FE2C08801517758B4C8AEB7105A091208A/VC_redist.x64.exe",
+    "filename": "VC_redist.x64-14.40.33810.exe",
+    "sha256": "3642e3f95d50cc193e4b5a0b0ffbf7fe2c08801517758b4c8aeb7105a091208a",
+    "size": 25397512,
+    "embedded_english_license_sha256": "8099dc3cf9502c335da829e5c755948a12e3e6de490eb492a99deb673d883d8b",
+    "embedded_english_license_size": 9235,
+    "downstream_redistribution_permission_confirmed": false
+  },
+  "rtools_build_provenance": {
+    "chocolatey_package": {
+      "url": "https://community.chocolatey.org/api/v2/package/rtools/4.0.0.20220206",
+      "filename": "rtools.4.0.0.20220206.nupkg",
+      "sha256": "bbc79949ccbe1a1881e639e042a35ab06a29b7b3538d722686c4f8c556bf50db",
+      "size": 5260,
+      "installer_sha512": "e8fcf261b20a92ef05c6ce5c6fc7cd1cc40770ba2f27f717fb8c52e2f4164760c300355202b3e19c0bcac24513153c9fc1bd138595f84069e19126fc92f21ce5"
+    },
+    "installer": {
+      "url": "https://github.com/r-windows/rtools-installer/releases/download/2022-02-06/rtools40-x86_64.exe",
+      "filename": "rtools40-x86_64.exe",
+      "sha256": "6f6b363ee7c7e58aaa51e58f37f910226e60f0dfd47417106250b5ce4d1c2727",
+      "size": 174215072
+    },
+    "recipe": {
+      "source_id": "rtools-ucrt-c5344cc8",
+      "repository": "https://github.com/r-windows/rtools-ucrt.git",
+      "commit": "c5344cc8c7e310ee4eee513b2381af2e75d65cb9",
+      "tree": "7bcb99432ff560b997c58e570b353f9db2b02a4a",
+      "archive_filename": "rtools-ucrt-c5344cc8.tar.gz",
+      "archive_sha256": "5bd30d370e8d866e8aefe4ae37f5ef6574087d617f20d03f0358b0c04377672e",
+      "archive_size": 101676,
+      "pkgbuild_member": "rtools-ucrt-c5344cc8/mingw-w64-gcc/PKGBUILD",
+      "pkgbuild_sha256": "388dcdcbaac1236f6665b60bd6f68620133e3bdf9d369bdec1ac80234dbf9538"
+    },
+    "gcc_packages": [
+      {
+        "url": "https://raw.githubusercontent.com/r-windows/mirror/904e8a54036d4c8f8e7f7462be10b898761715df/ucrt64/mingw-w64-ucrt-x86_64-gcc-10.3.0-9804-any.pkg.tar.xz",
+        "filename": "mingw-w64-ucrt-x86_64-gcc-10.3.0-9804-any.pkg.tar.xz",
+        "sha256": "71b2d20447288fef39e33bfc4c44936f976acc313d9815b2c266cb82e90f793e",
+        "size": 35628672
+      },
+      {
+        "url": "https://raw.githubusercontent.com/r-windows/mirror/904e8a54036d4c8f8e7f7462be10b898761715df/ucrt64/mingw-w64-ucrt-x86_64-gcc-fortran-10.3.0-9804-any.pkg.tar.xz",
+        "filename": "mingw-w64-ucrt-x86_64-gcc-fortran-10.3.0-9804-any.pkg.tar.xz",
+        "sha256": "025f5d3afc0fcb9d7b3041c2df0c14419ebc9a5de04571bd8760589e574406a4",
+        "size": 11012252
+      }
+    ]
+  }
+}

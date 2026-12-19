@@ -1,0 +1,2 @@
+package-meta:test-package=amd64|test-source|1
+package:test-package=1

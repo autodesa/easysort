@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 autodesa
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Prepare Store automated review candidate
+
+# This intentionally expensive chain is never run for pull requests.  It
+# produces unsigned engineering evidence only; it does not approve, sign,
+# submit, or publish a Store release.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: easysort-store-review-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verified-ffmpeg-sources:
+    uses: ./.github/workflows/verify-ffmpeg-relink.yml
+
+  verified-pdfium-rebuild:
+    uses: ./.github/workflows/verify-pdfium-rebuild.yml
+
+  unsigned-store-review-candidate:
+    needs: [verified-ffmpeg-sources, verified-pdfium-rebuild]
+    uses: ./.github/workflows/test-store-profile-windows.yml
+    with:
+      use_resolved_ffmpeg_evidence: true
+      use_resolved_pdfium_evidence: true

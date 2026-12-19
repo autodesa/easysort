@@ -1,0 +1,7 @@
+# Runtime packages installed into the app-local .venv by setup_app.py.
+# Tkinter is provided by the standard Windows Python installer.
+ollama>=0.6,<1
+Pillow>=10,<14
+pillow-heif>=0.18,<2
+opencv-python>=4.9,<6
+pypdfium2>=5.15,<6

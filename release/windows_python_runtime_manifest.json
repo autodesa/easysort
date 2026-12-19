@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "target": {"python": "3.14.10", "architecture": "win_amd64", "gil": "enabled"},
+  "artifact": {
+    "filename": "python-3.14.10-amd64.zip",
+    "size": 32987388,
+    "sha256": "cc28026a650970cc1570bb127312f1f9634eb67abfe157ae6ca1acbbc627d091",
+    "source_url": "https://www.python.org/ftp/python/3.14.10/python-3.14.10-amd64.zip",
+    "official_metadata_url": "https://www.python.org/ftp/python/3.14.10/windows-3.14.10.json",
+    "official_metadata_id": "pythoncore-3.14-64",
+    "official_metadata_size": 22227,
+    "official_metadata_sha256": "47eb0a77a09048a88fae77428122c9190eff664dc14572152b249992bf9bd680"
+  },
+  "bundled_components": {
+    "pip": "26.2.2",
+    "tcl": "9.0.4.0",
+    "tk": "9.0.4.1"
+  },
+  "component_licenses": {
+    "tcl": {
+      "path": "runtime-licenses/tcl-9.0.4.0-license.terms",
+      "size": 2255,
+      "sha256": "c0a69a2bfd757361ec7e6143973b103c90409316b49e9c88db26ad6388e79f16",
+      "source_url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/53c758cbf2cc178b359abc03fdd912c5e66ed74f",
+      "source_archive_sha256": "2ec3a0db72d1eb15096940ce67e226bc16a0719e12e554c7feb920eb40bd6f36",
+      "source_member": "cpython-source-deps-53c758cbf2cc178b359abc03fdd912c5e66ed74f/license.terms"
+    },
+    "tk": {
+      "path": "runtime-licenses/tk-9.0.4.1-license.terms",
+      "size": 2267,
+      "sha256": "2cde822b93ca16ae535c954b7dfe658b4ad10df2a193628d1b358f1765e8b198",
+      "source_url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/a6a5bee1ef4b526b0d11200c84bc02e85d8ecc83",
+      "source_archive_sha256": "b913ff99cc8e0a930d1f3d6064b751fbd4180fa850fa287e6e25e26c379ab73e",
+      "source_member": "cpython-source-deps-a6a5bee1ef4b526b0d11200c84bc02e85d8ecc83/license.terms"
+    }
+  },
+  "artifact_license": {
+    "path": "LICENSE.txt",
+    "size": 35407,
+    "sha256": "935cf13e19f8c31b497d20b05d73623431a226b230c3599bc30fa3348979bc68"
+  },
+  "files": [
+    {"path": "python.exe", "sha256": "d718435b892db4ad5b547d12fec61be7baa7faf7a58d857ea58053be24c7a000", "size": 106208},
+    {"path": "python3.dll", "sha256": "7bb0a7df2d5cb829319dd8d122039843e2a762361bb5a61bb5d24ca34f4040b5", "size": 73952},
+    {"path": "python314.dll", "sha256": "d8a06cc6ca3348925ea29e343e1c5c5895fe0bb433ff913e1cee44caf358aa6a", "size": 6816992},
+    {"path": "pythonw.exe", "sha256": "36392dade900489423a15686340bf5f95a64d661d9322bb4c0e0f1d4e6a84cb7", "size": 104672},
+    {"path": "vcruntime140.dll", "sha256": "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7", "size": 178616},
+    {"path": "vcruntime140_1.dll", "sha256": "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e", "size": 50112},
+    {"path": "DLLs/_asyncio.pyd", "sha256": "c833cfdab82da58163acdada02cdb2b92d42bc543e1b5519dbcbe4d3805a98fc", "size": 79072},
+    {"path": "DLLs/_bz2.pyd", "sha256": "9590a3f4b7c0801cd379341d40bb89b5dc9a4e232c9498b6f3bc6b5e99d4ae7f", "size": 87776},
+    {"path": "DLLs/_ctypes.pyd", "sha256": "adf71d85781a2fe937fcc44c0961498e2cf30849f9863ff7b5f7510817cea952", "size": 143072},
+    {"path": "DLLs/_decimal.pyd", "sha256": "9605f332fb52636d77a3125abc7e42ba22b3838dcf136d81f37fe5875cbd62d6", "size": 290016},
+    {"path": "DLLs/_elementtree.pyd", "sha256": "77707cb19dc91eb634d70f31b21022ee4c6ea5ce834c6952bc56ba00c6fd644d", "size": 138976},
+    {"path": "DLLs/_hashlib.pyd", "sha256": "9052a85ac9947afbbdfdd62b0cad7501b668e6107832cefaa4b76377d710dae0", "size": 68832},
+    {"path": "DLLs/_lzma.pyd", "sha256": "9ff9f63ad79f161722106e029b4c3afc6494848fd73f9bcc2ed5434a15c71bde", "size": 160992},
+    {"path": "DLLs/_multiprocessing.pyd", "sha256": "7606f4044ffc923eac208f5bc5acb1dea14fe8edf2efe08a63e11177f4c7a016", "size": 38624},
+    {"path": "DLLs/_overlapped.pyd", "sha256": "8f35ff35e76a2308ce0a50200fb01b55569f30952098239f7e000f3da1393a61", "size": 58080},
+    {"path": "DLLs/_queue.pyd", "sha256": "51a3d8e40b061db4fc77f9a3b18e6c2f912c4edf467e46c95ac325d35f2be4df", "size": 36576},
+    {"path": "DLLs/_remote_debugging.pyd", "sha256": "d4351e7236bd94e0a3242fdb6f26b914b9629b567ab63ec5f2a3661bcc1b7041", "size": 105184},
+    {"path": "DLLs/_socket.pyd", "sha256": "11f2ace2a37e59bf0f2fcfcc2523307408fa2e7f0aec561bc7531a8db130a83c", "size": 87776},
+    {"path": "DLLs/_sqlite3.pyd", "sha256": "33e91d0de7924180012c86efb17611ec589b93f90b321ed9ec3c2f4c99fae5be", "size": 133344},
+    {"path": "DLLs/_ssl.pyd", "sha256": "56fdbe70896e4b3c6d4e8897fad1d011129354172566832371289edca0d85a21", "size": 193248},
+    {"path": "DLLs/_tkinter.pyd", "sha256": "2d90e065b82292f06a403383d94e7574ba5308ed3956184f554c04c54c4becb3", "size": 70880},
+    {"path": "DLLs/_uuid.pyd", "sha256": "ad949327a9730feefc7f2c14db9b1b43f4351df1aad3688dc1e68e4a23f7e81c", "size": 28384},
+    {"path": "DLLs/_wmi.pyd", "sha256": "c8f6705d2da1be12b10050a1311b7c865fd79f11404cfad1a70b3f8962051056", "size": 40160},
+    {"path": "DLLs/_zoneinfo.pyd", "sha256": "cbc875a462df36415e17c1ef182e50b541697e4d5ef9199c38737888de4317ad", "size": 51936},
+    {"path": "DLLs/_zstd.pyd", "sha256": "7a7b50c580428daf3d43c87b121988d2e8c7af9533fa2195f1aef8652fc2c489", "size": 503520},
+    {"path": "DLLs/libcrypto-3.dll", "sha256": "75495fe0e079ab00d49be740d3c710a0b94e3f74f9648cb7cc9f768fc7f52319", "size": 6021880},
+    {"path": "DLLs/libffi-8.dll", "sha256": "eff52743773eb550fcc6ce3efc37c85724502233b6b002a35496d828bd7b280a", "size": 39696},
+    {"path": "DLLs/libssl-3.dll", "sha256": "8957182a9c385bfd9f3f790921de2ddc614cf91f99edbed4e9e5446a46504e32", "size": 1308920},
+    {"path": "DLLs/libtommath.dll", "sha256": "b1834c6e5a2789cff054bafe96d6c96db18b3a9d72c4df88711ef9c7c8bc45d9", "size": 95456},
+    {"path": "DLLs/pyexpat.pyd", "sha256": "87b0f7401749bd19bddf8872c17965a99142928fdefab0b513ded9c116f3da6b", "size": 202464},
+    {"path": "DLLs/select.pyd", "sha256": "0da869c017fd3231cfc1c1e4c4bef1bb7bf5cba38236e6d7bf1630c3507c5a1d", "size": 33504},
+    {"path": "DLLs/sqlite3.dll", "sha256": "679cac0aa7dc1f9ba3c188565884c29a954b64f8bfbcc3b0e2163ee05b492b45", "size": 1584864},
+    {"path": "DLLs/tcl90.dll", "sha256": "e25b40e8a61542804c32c6aa38912953281ff69c786832a430ce9cd70df3ccf0", "size": 3383352},
+    {"path": "DLLs/tcl9tk90.dll", "sha256": "80b8ad2a25f29aadf442c68c57b2ffaa2fdba57f0d5300622475c8d4446c3d49", "size": 2152408},
+    {"path": "DLLs/unicodedata.pyd", "sha256": "4c4e9f9e71e299a7e0093830e79f955f2b12b4eb0a6bb45003d42256b6e5985d", "size": 758496},
+    {"path": "DLLs/winsound.pyd", "sha256": "df409ab34d986e3379b55a42f88e3879f903be7dc952cf8c066f704b69511723", "size": 32992},
+    {"path": "DLLs/zlib1.dll", "sha256": "7be5c2af1d33f631b2962393a088f182a580410173955323ca47a692f76b241d", "size": 116960}
+  ]
+}

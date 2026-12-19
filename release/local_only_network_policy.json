@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "application": "EasySort",
+  "build_profile": "store-no-heif",
+  "dependency_lock": "requirements-windows-store.lock",
+  "allowed_endpoint": {
+    "url": "http://127.0.0.1:11434",
+    "purpose": "Ollama API on the same computer"
+  },
+  "ollama_client": {
+    "source": "sort_photos_ai_v2.py",
+    "imported_name": "Client",
+    "host_constant": "OLLAMA_HOST",
+    "expected_call_count": 1,
+    "required_keyword_literals": {
+      "follow_redirects": false,
+      "timeout": 600,
+      "trust_env": false
+    }
+  },
+  "runtime_source_files": [
+    "build_profile.py",
+    "pyinstaller_runtime.py",
+    "pyinstaller_store_runtime.py",
+    "sort_photos_ai_gui.py",
+    "sort_photos_ai_v2.py",
+    "sort_photos_ai_worker.py"
+  ],
+  "runtime_entrypoint_files": [
+    "pyinstaller_runtime.py",
+    "pyinstaller_store_runtime.py",
+    "sort_photos_ai_gui.py",
+    "sort_photos_ai_worker.py"
+  ],
+  "non_runtime_python_files": [
+    "setup_app.py"
+  ],
+  "non_runtime_python_directories": [
+    "tests",
+    "tools"
+  ],
+  "build_binding_files": [
+    "EasySort.spec",
+    "EasySortStore.spec"
+  ],
+  "forbidden_first_party_import_roots": [
+    "aiohttp",
+    "ftplib",
+    "httpx",
+    "imaplib",
+    "poplib",
+    "requests",
+    "smtplib",
+    "socket",
+    "telnetlib",
+    "urllib",
+    "urllib3",
+    "webbrowser",
+    "websockets"
+  ],
+  "prohibited_dependency_name_tokens": [
+    "advert",
+    "amplitude",
+    "analytics",
+    "appcenter",
+    "datadog",
+    "firebase",
+    "mixpanel",
+    "newrelic",
+    "opentelemetry",
+    "posthog",
+    "segment-analytics",
+    "sentry",
+    "snowplow",
+    "telemetry"
+  ],
+  "declared_network_capable_dependencies": [
+    "anyio",
+    "certifi",
+    "h11",
+    "httpcore",
+    "httpx",
+    "ollama"
+  ],
+  "limitations": [
+    "This static audit derives and covers the local Python import closure from the fixed Store entrypoints and screens locked Python distribution names; it is not a packet capture or a proof of every possible third-party-library behavior.",
+    "Ollama, model files, Windows components, and user-installed software are separate programs and are outside this first-party application audit.",
+    "The publisher must still perform a clean-machine runtime network test and review the final binary before release."
+  ]
+}

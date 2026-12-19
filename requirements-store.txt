@@ -1,0 +1,8 @@
+# Runtime packages for the Microsoft Store profile.
+#
+# HEIC/HEIF is deliberately unsupported in this profile.  Do not add
+# pillow-heif, libheif, libde265, x265, or another bundled HEVC implementation.
+ollama>=0.6,<1
+Pillow>=10,<14
+opencv-python>=4.9,<6
+pypdfium2>=5.15,<6

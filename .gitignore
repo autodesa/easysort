@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+.build-venv/
+.build-store-venv/
+.protected-release-venv/
+build/
+dist/
+artifacts/
+.release-cache/
+.windows-wheelhouse/
+.windows-store-wheelhouse/
+.python-runtime/
+.windows-python-runtime/
+.windows-python-runtime-cache/

@@ -1,0 +1,657 @@
+{
+  "schema_version": 1,
+  "id": "pdfium-159.0.8149.0-windows-binary-material-audit",
+  "pdfium_source_id": "pdfium-6688c576",
+  "material_count": 13,
+  "candidate_source_archive_count": 11,
+  "complete": false,
+  "source_mapping_complete": false,
+  "license_mapping_complete": false,
+  "materials": [
+    {
+      "id": "cipd:buildtools/win",
+      "archive_filename": "gn.cipd",
+      "sha256": "63134a8f9f3b607ca2d6b2d9f698801c24ba34976b4da47343fe48444faee131",
+      "size": 1284894,
+      "format": "zip",
+      "embedded_evidence": [
+        {
+          "path": ".cipdpkg/manifest.json",
+          "purpose": "cipd_manifest",
+          "sha256": "6c2facc62b649c32924b0424b2071d6c69d9a30f65e7c4d4bd7e8144dff6115b",
+          "size": 147
+        }
+      ],
+      "source_mapping": {
+        "status": "exact_main_source_archived_unbound",
+        "candidate_repository": "https://gn.googlesource.com/gn",
+        "candidate_revision": "98f6dd2be85d0eba8f31ee3ad1def5402383cff3",
+        "verified_candidate_source": {
+          "repository": "https://gn.googlesource.com/gn",
+          "revision": "98f6dd2be85d0eba8f31ee3ad1def5402383cff3",
+          "tree": "c59c9fd18867e0150ea478a8f0be41e273221482",
+          "archive_filename": "gn-98f6dd2be85d.tar.gz",
+          "archive_prefix": "gn-98f6dd2be85d0eba8f31ee3ad1def5402383cff3/",
+          "archive_sha256": "eff1dd9debb91fdf5a68371eb25d33ab2590f989083ab0966bb961c02b183063",
+          "archive_size": 1379512,
+          "license_materials": [
+            {
+              "path": "LICENSE",
+              "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
+              "size": 1559
+            }
+          ]
+        },
+        "basis": "The CIPD version label is a full git_revision; that exact public commit and tree were fetched and deterministically archived.",
+        "remaining_gap": "Bind this source and its build recipe to gn.exe and verify any bundled third-party source/license closure."
+      },
+      "license_mapping": {
+        "status": "absent_from_archive",
+        "remaining_gap": "The package contains no license or notice file; attach the exact source license after proving the source mapping."
+      }
+    },
+    {
+      "id": "cipd:third_party/cpython3/host",
+      "archive_filename": "cpython-windows.cipd",
+      "sha256": "8c83d1aa0e044fe2023bf5e43aec12696f266f07d88962790836fc42eeeadb89",
+      "size": 19926225,
+      "format": "zip",
+      "embedded_evidence": [
+        {
+          "path": ".cipdpkg/manifest.json",
+          "purpose": "cipd_manifest",
+          "sha256": "564ff499446618fc0595aab82b6dfd486a99d1a5ed9846adf0342214782aad62",
+          "size": 168
+        },
+        {
+          "path": "bin/LICENSE.txt",
+          "purpose": "principal_license",
+          "sha256": "e502c6b880ff58d614901495a9009c136539cd0b1e2a2abb8fc00b934c203419",
+          "size": 36874
+        }
+      ],
+      "source_mapping": {
+        "status": "exact_upstream_base_archived_recipe_unpinned",
+        "candidate_repository": "https://github.com/python/cpython",
+        "candidate_version": "3.11.9",
+        "recipe_url": "https://chromium.googlesource.com/infra/infra/+/main/3pp/tools/cpython3/",
+        "verified_candidate_source": {
+          "repository": "https://github.com/python/cpython.git",
+          "revision": "de54cf5be371a6f5e2e9f208c38def5f81d3ef02",
+          "tree": "f056fb1d008a1906856a8b3a16115ed19177c865",
+          "archive_filename": "cpython-v3.11.9.tar.gz",
+          "archive_prefix": "cpython-v3.11.9/",
+          "archive_sha256": "d9982597629c7aa92f95efc9f953ae3b4bf7caa738d0dcec20f77bb19433b06c",
+          "archive_size": 26974894,
+          "license_materials": [
+            {
+              "path": "LICENSE",
+              "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+              "size": 13936
+            }
+          ]
+        },
+        "basis": "The package is labeled 3.11.9.chromium.38. The signed upstream v3.11.9 tag resolves to an exact commit/tree and deterministic archive; its core LICENSE bytes equal the Linux package's embedded CPython license.",
+        "remaining_gap": "Pin Chromium's exact 3pp recipe revision, patches, input hashes, bundled pip/setuptools/wheel sources, and Microsoft runtime notice/source obligations, then bind the Windows build."
+      },
+      "license_mapping": {
+        "status": "partial_embedded",
+        "remaining_gap": "The principal CPython license is pinned, but the full vendored-package and Microsoft runtime notice set has not been reviewed as complete."
+      }
+    },
+    {
+      "id": "cipd:third_party/cpython3/linux-amd64",
+      "archive_filename": "cpython-linux.cipd",
+      "sha256": "b7b8a0a6d171b8918fda51aee1d6ffeb0c8a14c791fb1d0bc5d7454c8c9d949b",
+      "size": 48644009,
+      "format": "zip",
+      "embedded_evidence": [
+        {
+          "path": ".cipdpkg/manifest.json",
+          "purpose": "cipd_manifest",
+          "sha256": "b2a281461a2e6c0c2ba4700d29fb424eb29b36ee6425621f72c42e8e2811f8d2",
+          "size": 166
+        },
+        {
+          "path": "lib/python3.11/LICENSE.txt",
+          "purpose": "principal_license",
+          "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+          "size": 13936
+        }
+      ],
+      "source_mapping": {
+        "status": "exact_upstream_base_archived_recipe_unpinned",
+        "candidate_repository": "https://github.com/python/cpython",
+        "candidate_version": "3.11.9",
+        "recipe_url": "https://chromium.googlesource.com/infra/infra/+/main/3pp/tools/cpython3/",
+        "shared_candidate_archive": "cpython-v3.11.9.tar.gz",
+        "basis": "The package is labeled 3.11.9.chromium.38 and its embedded CPython LICENSE exactly matches the separately pinned signed upstream v3.11.9 source archive.",
+        "remaining_gap": "Pin Chromium's exact 3pp recipe revision, patches, input hashes, and complete bundled-package source/license closure, then bind the Linux build."
+      },
+      "license_mapping": {
+        "status": "partial_embedded",
+        "remaining_gap": "The principal CPython license and many package licenses are present, but the complete license closure has not been independently reviewed."
+      }
+    },
+    {
+      "id": "gcs:third_party/llvm-build/Release+Asserts",
+      "archive_filename": "pdfium-gcs-clang.tar.xz",
+      "sha256": "08abce6e1d01c2fff9b25a09e36d9976296f27842196f96411b8220364481818",
+      "size": 52783904,
+      "format": "tar",
+      "embedded_evidence": [
+        {
+          "path": "cr_build_revision",
+          "purpose": "toolchain_revision",
+          "sha256": "df7849df97087f6367acb05899cb16710a1cce9c06aa4ed528655d16cca7bddd",
+          "size": 35
+        }
+      ],
+      "source_mapping": {
+        "status": "exact_upstream_candidate_archived_build_unbound",
+        "candidate_repository": "https://github.com/llvm/llvm-project",
+        "candidate_revision": "e063be79adf127cce301fe5948273102a33012b6",
+        "shared_candidate_archive": "llvm-project-e063be79adf1.tar.gz",
+        "basis": "The object name and cr_build_revision both identify llvmorg-24-init-14453-ge063be79-1. That prefix resolves uniquely to the separately pinned full LLVM commit/tree/source archive.",
+        "remaining_gap": "Pin Chromium's exact Clang toolchain build scripts, patches, and bundled inputs, then bind the build to this archive."
+      },
+      "license_mapping": {
+        "status": "candidate_source_license_archived",
+        "remaining_gap": "The toolchain binary archive itself contains no license/notice file; final distribution must map the verified LLVM/Clang license and all bundled components."
+      }
+    },
+    {
+      "id": "cipd:third_party/ninja",
+      "archive_filename": "ninja.cipd",
+      "sha256": "0cf1cb1b9d2b8d2d14a9fd38b984f17dd853115db682880b21ceee45e91deb50",
+      "size": 318551,
+      "format": "zip",
+      "embedded_evidence": [
+        {
+          "path": ".cipdpkg/manifest.json",
+          "purpose": "cipd_manifest",
+          "sha256": "08aeb17d10aca3368d1b6816cb6daae2debef4540dc86e38c73cefbe79db01dd",
+          "size": 112
+        },
+        {
+          "path": "README.chromium",
+          "purpose": "source_and_license_metadata",
+          "sha256": "1fe89ec10494f9bc4be9ff5279f73bf9879d1971080748a8e1be57423654866e",
+          "size": 429
+        },
+        {
+          "path": "COPYING",
+          "purpose": "principal_license",
+          "sha256": "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea",
+          "size": 11358
+        }
+      ],
+      "source_mapping": {
+        "status": "exact_upstream_source_archived_recipe_unpinned",
+        "candidate_repository": "https://github.com/ninja-build/ninja",
+        "candidate_version": "1.12.1",
+        "recipe_url": "https://chromium.googlesource.com/infra/infra/+/refs/heads/main/3pp/ninja/",
+        "verified_candidate_source": {
+          "repository": "https://github.com/ninja-build/ninja.git",
+          "revision": "2daa09ba270b0a43e1929d29b073348aa985dfaa",
+          "tree": "a2903da7f05959eba7e9d809bf29befba23a6610",
+          "archive_filename": "ninja-v1.12.1.tar.gz",
+          "archive_prefix": "ninja-v1.12.1/",
+          "archive_sha256": "d2f72b477521ac95ee667edae43906d2e48d1ee144ffb4ff9cc2e213c303e81a",
+          "archive_size": 240484,
+          "license_materials": [
+            {
+              "path": "COPYING",
+              "sha256": "eb7e9ab9690124c5c9f42bdc81383d886a3dede26345b6ed15bbad7caf81f7ea",
+              "size": 11358
+            }
+          ]
+        },
+        "basis": "README.chromium names upstream v1.12.1 and no local modifications. That tag resolves to an exact public commit/tree whose COPYING bytes equal the package's embedded COPYING.",
+        "remaining_gap": "Pin the exact Chromium 3pp recipe revision and inputs that produced version:3@1.12.1.chromium.4, then bind the build to ninja.exe."
+      },
+      "license_mapping": {
+        "status": "principal_license_embedded",
+        "remaining_gap": "The Apache-2.0 text is pinned, but completeness remains conditional on proving the exact source/build mapping."
+      }
+    },
+    {
+      "id": "gcs:third_party/rust-toolchain",
+      "archive_filename": "pdfium-gcs-rust.tar.xz",
+      "sha256": "9e519f453f7fea971f531b7e4c5a8e686081b9647d7660deb0641efac306840f",
+      "size": 426696244,
+      "format": "tar",
+      "embedded_evidence": [
+        {
+          "path": "VERSION",
+          "purpose": "toolchain_revisions",
+          "sha256": "831585882ecde1f31b15c554a3b3c9af5b36bd8e356c6a91562a5d8323469165",
+          "size": 245
+        },
+        {
+          "path": "share/doc/rustc/COPYRIGHT.html",
+          "purpose": "rustc_license_notices",
+          "sha256": "b1a57838399ab71e6821e929ae193b53bfe8c5daafd9e5564fbcfc049dac093b",
+          "size": 14293899
+        },
+        {
+          "path": "share/doc/rustc/COPYRIGHT-library.html",
+          "purpose": "rust_library_license_notices",
+          "sha256": "626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799",
+          "size": 1512515
+        },
+        {
+          "path": "share/doc/cargo/LICENSE-APACHE",
+          "purpose": "cargo_license",
+          "sha256": "8ada45cd9f843acf64e4722ae262c622a2b3b3007c7310ef36ac1061a30f6adb",
+          "size": 10860
+        },
+        {
+          "path": "share/doc/cargo/LICENSE-MIT",
+          "purpose": "cargo_license",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "size": 1023
+        },
+        {
+          "path": "share/doc/cargo/LICENSE-THIRD-PARTY",
+          "purpose": "cargo_third_party_notices",
+          "sha256": "cbc759b1f17a2ac38fe3eb9e9563b1a08ba0f900611c49faaf68b46907b6d898",
+          "size": 68430
+        },
+        {
+          "path": "lib/third_party/crubit/LICENSE",
+          "purpose": "crubit_license",
+          "sha256": "d136abc3388ab9b16879d6dcb9c8c4a5d70ddf821bab80b6454843abe358d34a",
+          "size": 16111
+        }
+      ],
+      "source_mapping": {
+        "status": "exact_component_sources_archived_build_unbound",
+        "candidate_repository": "https://github.com/rust-lang/rust",
+        "candidate_revision": "8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c",
+        "additional_revisions": {
+          "crubit": "976349ab38ef144ac8f9f6ab63a8ef62185e71b8",
+          "bindgen": "73c69d681eec90b84ffba4f993b5fb2f19580781",
+          "llvm_prefix": "e063be79"
+        },
+        "verified_candidate_sources": [
+          {
+            "repository": "https://github.com/rust-lang/rust.git",
+            "revision": "8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c",
+            "tree": "30d5732161f7cb41071b4d6df2cd1d2f24e528f4",
+            "archive_filename": "rust-8a9dd7abdf01.tar.gz",
+            "archive_prefix": "rust-8a9dd7abdf013ec10cfeaaa3685feba18ef1c90c/",
+            "archive_sha256": "7ee0102c76650ab6be37ef3894b80a9e8c5ff1059adf43e7fc9f357f9657d127",
+            "archive_size": 40623040,
+            "license_materials": [
+              {
+                "path": "COPYRIGHT",
+                "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af",
+                "size": 1571
+              },
+              {
+                "path": "LICENSE-APACHE",
+                "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+                "size": 9723
+              },
+              {
+                "path": "LICENSE-MIT",
+                "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+                "size": 1068
+              }
+            ]
+          },
+          {
+            "repository": "https://github.com/google/crubit.git",
+            "revision": "976349ab38ef144ac8f9f6ab63a8ef62185e71b8",
+            "tree": "1d978243004d13ae4ea9271997ef810152721b04",
+            "archive_filename": "crubit-976349ab38ef.tar.gz",
+            "archive_prefix": "crubit-976349ab38ef144ac8f9f6ab63a8ef62185e71b8/",
+            "archive_sha256": "02e009be1b5baae3d13dd014d8bf662484466258542403fd95bd2921d12bbd13",
+            "archive_size": 4083770,
+            "license_materials": [
+              {
+                "path": "LICENSE",
+                "sha256": "d136abc3388ab9b16879d6dcb9c8c4a5d70ddf821bab80b6454843abe358d34a",
+                "size": 16111
+              }
+            ]
+          },
+          {
+            "repository": "https://github.com/rust-lang/rust-bindgen.git",
+            "revision": "73c69d681eec90b84ffba4f993b5fb2f19580781",
+            "tree": "5b5e9697b1da0fc29bf02e568d557970664f4b2e",
+            "archive_filename": "bindgen-73c69d681eec.tar.gz",
+            "archive_prefix": "bindgen-73c69d681eec90b84ffba4f993b5fb2f19580781/",
+            "archive_sha256": "a8ac2255bacad764fb2d3c6a7881ea522196d624ecdb1f6080485747b515dac1",
+            "archive_size": 2392708,
+            "license_materials": [
+              {
+                "path": "LICENSE",
+                "sha256": "c23953d9deb0a3312dbeaf6c128a657f3591acee45067612fa68405eaa4525db",
+                "size": 1512
+              }
+            ]
+          },
+          {
+            "repository": "https://github.com/llvm/llvm-project.git",
+            "revision": "e063be79adf127cce301fe5948273102a33012b6",
+            "tree": "b8266525504e8a43182974d1f433c518e777de2d",
+            "archive_filename": "llvm-project-e063be79adf1.tar.gz",
+            "archive_prefix": "llvm-project-e063be79adf127cce301fe5948273102a33012b6/",
+            "archive_sha256": "79168ab452b8312ca074633e068577ba09596486891802489f860fcb4eead3f3",
+            "archive_size": 320967107,
+            "license_materials": [
+              {
+                "path": "LICENSE.TXT",
+                "sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+                "size": 15141
+              },
+              {
+                "path": "clang/LICENSE.TXT",
+                "sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47",
+                "size": 15140
+              }
+            ]
+          }
+        ],
+        "basis": "VERSION embeds full Rust, Crubit, and bindgen revisions plus an LLVM prefix. The prefix resolves uniquely to a full public LLVM commit. Exact commits/trees, deterministic archives, and principal licenses for all four components are pinned; a rustc source tree is also present in the binary archive.",
+        "remaining_gap": "Chromium's `-6` Rust patch set/build recipes and the exact Cargo, Clippy, rustfmt, rust-analyzer, and remaining bundled-dependency source closure still need to be pinned and bound to the shipped toolchain."
+      },
+      "license_mapping": {
+        "status": "substantial_embedded",
+        "remaining_gap": "Major Rust, Cargo, and Crubit notices are pinned, but the full multi-component notice closure has not been independently proven complete."
+      }
+    },
+    {
+      "id": "cipd:third_party/siso/cipd",
+      "archive_filename": "siso.cipd",
+      "sha256": "bdc14c729a8f715ddb3060ce5d0780ca20302c6ac95d6eda0eed8e004e6fbd35",
+      "size": 31927902,
+      "format": "zip",
+      "embedded_evidence": [
+        {
+          "path": ".cipdpkg/manifest.json",
+          "purpose": "cipd_manifest",
+          "sha256": "f3e07e4b24fa96d97c95ce4b5e1054e6d4d07189f346c9f6fdaf968a0ef388a3",
+          "size": 128
+        }
+      ],
+      "go_build_info": {
+        "member": "siso.exe",
+        "runtime_version": "go1.27.3",
+        "path": "go.chromium.org/build/siso",
+        "main_module": "go.chromium.org/build/siso",
+        "main_version": "(devel)"
+      },
+      "source_mapping": {
+        "status": "exact_main_source_archived_unbound",
+        "candidate_repository": "https://chromium.googlesource.com/build",
+        "candidate_revision": "dfc32e4edca158cff2b64a1658ee3940f0116b3a",
+        "verified_candidate_source": {
+          "repository": "https://chromium.googlesource.com/build",
+          "revision": "dfc32e4edca158cff2b64a1658ee3940f0116b3a",
+          "tree": "10b080f5e9219e1131638f6695dc64e0f49a8409",
+          "archive_filename": "siso-dfc32e4edca1.tar.gz",
+          "archive_prefix": "siso-dfc32e4edca158cff2b64a1658ee3940f0116b3a/",
+          "archive_sha256": "995a672ba97dae3528aa54d9e386a5a325d3a4edc3112983d6704bde47428c17",
+          "archive_size": 1991959,
+          "license_materials": [
+            {
+              "path": "LICENSE",
+              "sha256": "5302de9920375a88356bd1802ee7de92b0f6a39e61e3a34516d26748b01c4ae3",
+              "size": 1559
+            }
+          ]
+        },
+        "basis": "The CIPD git_revision resolves in the canonical go.chromium.org/build repository; that exact commit and tree were fetched and deterministically archived. Go build info still records the main module as (devel).",
+        "remaining_gap": "Bind the source/build recipe to siso.exe and attach the complete Go module source/license closure."
+      },
+      "license_mapping": {
+        "status": "absent_from_archive",
+        "remaining_gap": "The package contains no license or dependency notice file."
+      }
+    },
+    {
+      "id": "cipd:tools/resultdb",
+      "archive_filename": "result-adapter.cipd",
+      "sha256": "dc0ab83e5de1c4a0284a7934bc439bb450f31e430d4c05a416e9921e03136685",
+      "size": 12699039,
+      "format": "zip",
+      "embedded_evidence": [
+        {
+          "path": ".cipdpkg/manifest.json",
+          "purpose": "cipd_manifest",
+          "sha256": "74f5265b47a2cfb85dfa426d2888625a313be91791b72b2987230d526bd29c4f",
+          "size": 154
+        }
+      ],
+      "go_build_info": {
+        "member": "result_adapter.exe",
+        "runtime_version": "go1.23.8",
+        "path": "go.chromium.org/infra/tools/result_adapter",
+        "main_module": "go.chromium.org/infra",
+        "main_version": "(devel)"
+      },
+      "source_mapping": {
+        "status": "exact_main_source_archived_unbound",
+        "candidate_repository": "https://chromium.googlesource.com/infra/infra",
+        "candidate_revision": "5fb3ca203842fd691cab615453f8e5a14302a1d8",
+        "verified_candidate_source": {
+          "repository": "https://chromium.googlesource.com/infra/infra",
+          "revision": "5fb3ca203842fd691cab615453f8e5a14302a1d8",
+          "tree": "1f1f90fa8156ed77228f9e02bb9e0efd37c3749c",
+          "archive_filename": "infra-5fb3ca203842.tar.gz",
+          "archive_prefix": "infra-5fb3ca203842fd691cab615453f8e5a14302a1d8/",
+          "archive_sha256": "cd7905835f41eae552f643ad152f98c454ad17b7b5556223c125e9b43e63e0cd",
+          "archive_size": 37284048,
+          "license_materials": [
+            {
+              "path": "go/src/infra/LICENSE",
+              "sha256": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
+              "size": 1559
+            }
+          ]
+        },
+        "basis": "The CIPD git_revision resolves in infra/infra; that exact commit and tree were fetched and deterministically archived. Go build info still records the main module as (devel).",
+        "remaining_gap": "Bind the source/build recipe to result_adapter.exe and attach the complete Go module source/license closure."
+      },
+      "license_mapping": {
+        "status": "absent_from_archive",
+        "remaining_gap": "The package contains no license or dependency notice file."
+      }
+    },
+    {
+      "id": "cipd:tools/skia_goldctl/win",
+      "archive_filename": "goldctl.cipd",
+      "sha256": "5627f5e2c9e87bff9f29c3298fd26ca8a37512fbb588fd47f44249c1ddd0565a",
+      "size": 24235322,
+      "format": "zip",
+      "embedded_evidence": [
+        {
+          "path": ".cipdpkg/manifest.json",
+          "purpose": "cipd_manifest",
+          "sha256": "24977e5ccfc94befd0fd2e115b948f5c7309909206f593d96c771d0fc7925f20",
+          "size": 109
+        }
+      ],
+      "go_build_info": {
+        "member": "goldctl.exe",
+        "runtime_version": "go1.25.14",
+        "path": "go.skia.org/infra/gold-client/cmd/goldctl",
+        "main_module": "go.skia.org/infra",
+        "main_version": "v0.0.0-20260515165914-c2219c80a7f2"
+      },
+      "source_mapping": {
+        "status": "exact_embedded_main_source_archived_cipd_label_unresolved",
+        "candidate_repository": "https://skia.googlesource.com/buildbot",
+        "cipd_revision": "d528c7cb34ccc8dc701485b2ec6981044203bed5",
+        "embedded_module_revision_prefix": "c2219c80a7f2",
+        "verified_candidate_source": {
+          "repository": "https://skia.googlesource.com/buildbot",
+          "revision": "c2219c80a7f2e375e18856252f5a5c31ccab1d52",
+          "tree": "57575d8424e01d7007a06ba2d50e26f987f452b3",
+          "archive_filename": "skia-buildbot-c2219c80a7f2.tar.gz",
+          "archive_prefix": "skia-buildbot-c2219c80a7f2e375e18856252f5a5c31ccab1d52/",
+          "archive_sha256": "0a950f02bd1a97e65dca1a19ca65a4ba55b16a73c203deb74e4196395d27505b",
+          "archive_size": 17076276,
+          "license_materials": [
+            {
+              "path": "LICENSE",
+              "sha256": "268c86e99e31c87aba52a622b1d90ab9dc788c4372a842bd66c87240627f2612",
+              "size": 1563
+            }
+          ]
+        },
+        "basis": "The embedded Go pseudo-version resolves uniquely to the full public c2219c80... commit, which was fetched and deterministically archived. The CIPD git_revision d528c7... is not a commit in that source repository and therefore appears to identify other packaging/build state.",
+        "remaining_gap": "Identify and archive the build/packaging state represented by d528c7..., then bind the Go dependency source/license closure to goldctl.exe."
+      },
+      "license_mapping": {
+        "status": "absent_from_archive",
+        "remaining_gap": "The package contains no license or Go dependency notice file."
+      }
+    },
+    {
+      "id": "gcs:win-format",
+      "archive_filename": "pdfium-gcs-clang-format.exe",
+      "sha256": "ee7a1f89733de23daf8ee035f8aebafa52410c9f4dd1f05ee12a95ce517a0953",
+      "size": 3799552,
+      "format": "pe",
+      "embedded_evidence": [],
+      "source_mapping": {
+        "status": "unmapped",
+        "candidate_repository": "https://github.com/llvm/llvm-project",
+        "basis": "The GCS object is content-addressed by its SHA-1 name. The PE exposes only `version 23.0.0git`; the pinned buildtools README still names llvmorg-17-init-4759-g547e3456, so that stale metadata is not accepted as exact source proof.",
+        "remaining_gap": "Identify and verify the exact clang-format source revision and build recipe that produced this object."
+      },
+      "license_mapping": {
+        "status": "absent_from_archive",
+        "remaining_gap": "The standalone executable contains no distributable license or notice file."
+      }
+    },
+    {
+      "id": "auxiliary:bootstrap-cipd-client-windows-amd64",
+      "archive_filename": "cipd-client-windows-amd64.exe",
+      "sha256": "9c4873c55a480eced9309eb2567ad852cec72aa13eb7d348029584054075483a",
+      "size": 25724928,
+      "format": "pe",
+      "embedded_evidence": [],
+      "go_build_info": {
+        "member": null,
+        "runtime_version": "go1.26.10",
+        "path": "go.chromium.org/luci/cipd/client/cmd/cipd",
+        "main_module": "go.chromium.org/luci",
+        "main_version": "(devel)"
+      },
+      "source_mapping": {
+        "status": "candidate_only",
+        "candidate_repository": "https://chromium.googlesource.com/infra/luci/luci-go",
+        "candidate_revision": "43615ea9acdcc6c1c213c5c7a30a568fdeb7c3dc",
+        "basis": "The download version is a full git_revision and Go build info identifies LUCI CIPD, but records the main module as (devel).",
+        "remaining_gap": "Resolve the version label to an exact public source commit, or obtain the exact corresponding source bundle from the producer, then verify the complete Go module/license closure against the binary."
+      },
+      "license_mapping": {
+        "status": "absent_from_archive",
+        "remaining_gap": "The standalone executable contains no distributable license or Go dependency notice file."
+      }
+    },
+    {
+      "id": "auxiliary:bootstrap-cpython3-windows-amd64",
+      "archive_filename": "bootstrap-cpython-windows.cipd",
+      "sha256": "11fc068d726c84eae9bf43ec1bb56a435febdadbac24e6a80a0d8b8daac19d50",
+      "size": 19711639,
+      "format": "zip",
+      "embedded_evidence": [
+        {
+          "path": ".cipdpkg/manifest.json",
+          "purpose": "cipd_manifest",
+          "sha256": "564ff499446618fc0595aab82b6dfd486a99d1a5ed9846adf0342214782aad62",
+          "size": 168
+        },
+        {
+          "path": "bin/LICENSE.txt",
+          "purpose": "principal_license",
+          "sha256": "e502c6b880ff58d614901495a9009c136539cd0b1e2a2abb8fc00b934c203419",
+          "size": 36874
+        }
+      ],
+      "source_mapping": {
+        "status": "exact_upstream_base_archived_recipe_unpinned",
+        "candidate_repository": "https://github.com/python/cpython",
+        "candidate_version": "3.11.8",
+        "recipe_url": "https://chromium.googlesource.com/infra/infra/+/main/3pp/tools/cpython3/",
+        "verified_candidate_source": {
+          "repository": "https://github.com/python/cpython.git",
+          "revision": "db85d51d3ea4adfc6147d6af400e167659689eed",
+          "tree": "bb5034035ed763a46af8401cd8268cbc201fe885",
+          "archive_filename": "cpython-v3.11.8.tar.gz",
+          "archive_prefix": "cpython-v3.11.8/",
+          "archive_sha256": "6e294ccd65d81d626a900d3e43f18e9abde88f529240e9e8078010a803835743",
+          "archive_size": 26929298,
+          "license_materials": [
+            {
+              "path": "LICENSE",
+              "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+              "size": 13936
+            }
+          ]
+        },
+        "basis": "The immutable instance is labeled 3.11.8.chromium.35. The signed upstream v3.11.8 tag resolves to an exact commit/tree and deterministic archive.",
+        "remaining_gap": "Pin Chromium's exact 3pp recipe revision, patches, input hashes, bundled pip/setuptools/wheel sources, and Microsoft runtime notice/source obligations, then bind the bootstrap build."
+      },
+      "license_mapping": {
+        "status": "partial_embedded",
+        "remaining_gap": "The principal CPython license is pinned, but the full vendored-package and Microsoft runtime notice set has not been reviewed as complete."
+      }
+    },
+    {
+      "id": "auxiliary:pdfium-test-fonts-hook",
+      "archive_filename": "pdfium-test-fonts.tar.gz",
+      "sha256": "ec973eccd669d417fbf2d0a4dac730744a3174268ff062db5451b55c82bc3492",
+      "size": 26759650,
+      "format": "tar",
+      "embedded_evidence": [],
+      "external_git_evidence": [
+        {
+          "git_dependency_path": "third_party/test_fonts",
+          "path": "test_fonts.tar.gz.sha1",
+          "purpose": "gcs_object_pointer",
+          "sha256": "b078b2a349ca1c180d7852a4e60ada7aa2b1027c5b81f939e01c2cd9080eb045",
+          "size": 40
+        },
+        {
+          "git_dependency_path": "third_party/test_fonts",
+          "path": "LICENSE",
+          "purpose": "font_license_mapping",
+          "sha256": "81e32dadf795edf077c0e567963e598b64f3c6b1ffa8ebac907bf01d3e7b2c1a",
+          "size": 50445
+        },
+        {
+          "git_dependency_path": "third_party/test_fonts",
+          "path": "README.chromium",
+          "purpose": "font_source_origins",
+          "sha256": "d218cd7c26e62f69a4355d16a5aa9839267bbc0b5f6a84d4b927eafdfa2dc90f",
+          "size": 4057
+        },
+        {
+          "git_dependency_path": "third_party/test_fonts",
+          "path": "README_GardinerMod.txt",
+          "purpose": "gardiner_source_and_license",
+          "sha256": "cb03573cfcf0cdb883b90580df57b9863804fbea8598725ec7782a1da1120d80",
+          "size": 1214
+        }
+      ],
+      "source_mapping": {
+        "status": "mapped_to_pinned_git_material",
+        "git_dependency_path": "third_party/test_fonts",
+        "git_revision": "7f51783942943e965cd56facf786544ccfc07713",
+        "basis": "The pinned Git material contains the exact GCS SHA-1 pointer, per-file origins, and license mapping for the 32 archived font files.",
+        "remaining_gap": "The preferred editable upstream source and exact upstream revision for every font have not been independently archived."
+      },
+      "license_mapping": {
+        "status": "mapped_to_pinned_git_material",
+        "remaining_gap": "The reviewed Git license maps the archived filenames, but final release review must confirm all font obligations and preferred-source requirements."
+      }
+    }
+  ]
+}

@@ -1,0 +1,1302 @@
+# SPDX-FileCopyrightText: 2026 autodesa
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Test Windows Store codec profile
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      use_resolved_ffmpeg_evidence:
+        description: >-
+          Consume and verify the ffmpeg-relink-evidence artifact produced
+          earlier in this same workflow run.
+        required: false
+        type: boolean
+        default: false
+      use_resolved_pdfium_evidence:
+        description: >-
+          Consume and verify the immutable PDFium rebuild artifact produced
+          earlier in this same workflow run.
+        required: false
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - "*.py"
+      - "**/*.py"
+      - "*.md"
+      - "requirements*.txt"
+      - "requirements*.lock"
+      - "release/**"
+      - "tools/**"
+      - "tests/**"
+      - ".github/workflows/**"
+      - "EasySort.spec"
+      - "EasySortStore.spec"
+      - "build_profile.py"
+      - "pyinstaller_store_runtime.py"
+      - "requirements-store.txt"
+      - "requirements-windows.lock"
+      - "requirements-windows-store.lock"
+      - "sort_photos_ai_gui.py"
+      - "sort_photos_ai_v2.py"
+      - "sort_photos_ai_worker.py"
+      - "release/pydantic_core_cargo_sources.json"
+      - "release/local_only_network_policy.json"
+      - "release/windows_python_runtime_manifest.json"
+      - "release/windows_numpy_toolchain.json"
+      - "release/third_party_sources.json"
+      - "release/windows_binary_source_map.json"
+      - "release/ffmpeg_relink_profile.json"
+      - "tools/audit_windows_binaries.py"
+      - "tools/audit_local_network_policy.py"
+      - "tools/ffmpeg_relink.py"
+      - "tools/store_candidate_handoff.py"
+      - "tools/build_msix.py"
+      - "tools/prepare_pydantic_cargo_sources.py"
+      - "tools/prepare_third_party_sources.py"
+      - "tools/prepare_store_vclibs.py"
+      - "tools/store_vclibs_installed_smoke.py"
+      - "tools/prepare_windows_python_runtime.py"
+      - "tools/release_integrity.py"
+      - "tools/verify_msix_roundtrip.py"
+      - "tools/verify_store_profile.py"
+      - "packaging/msix/**"
+      - "docs/FFMPEG_RELINKING.md"
+      - "docs/LOCAL_ONLY_NETWORK_AUDIT.md"
+      - "docs/NUMPY_WINDOWS_TOOLCHAIN.md"
+      - "docs/STORE_RELEASE_ORCHESTRATION.md"
+      - "STORE_RELEASE_CHECKLIST.md"
+      - "tests/**"
+      - ".github/workflows/test-store-profile-windows.yml"
+      - ".github/workflows/prepare-store-review-candidate.yml"
+      - ".github/workflows/verify-ffmpeg-relink.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify-store-codec-profile:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      EASYSORT_BUILD_PROFILE: store-no-heif
+      PYTHONDONTWRITEBYTECODE: "1"
+      USE_RESOLVED_FFMPEG_EVIDENCE: >-
+        ${{ inputs.use_resolved_ffmpeg_evidence && 'true' || 'false' }}
+      USE_RESOLVED_PDFIUM_EVIDENCE: >-
+        ${{ inputs.use_resolved_pdfium_evidence && 'true' || 'false' }}
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the same-run resolved FFmpeg evidence
+        if: ${{ inputs.use_resolved_ffmpeg_evidence }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ffmpeg-relink-evidence
+          path: build/resolved-ffmpeg-evidence
+
+      - name: Download the same-run immutable PDFium rebuild
+        if: ${{ inputs.use_resolved_pdfium_evidence }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pdfium-immutable-rebuild-evidence
+          path: build/resolved-pdfium-evidence
+
+      - name: Cache the exact Store wheelhouse
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .windows-store-wheelhouse
+          key: windows-store-wheelhouse-${{ hashFiles('requirements-windows-store.lock') }}
+
+      - name: Cache reviewed third-party source archives
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .release-cache
+          key: store-release-inputs-${{ hashFiles('release/windows_python_runtime_manifest.json', 'release/windows_numpy_toolchain.json', 'release/third_party_sources.json', 'release/pydantic_core_cargo_sources.json') }}
+
+      - name: Provision the exact reviewed Python runtime
+        shell: pwsh
+        run: |
+          py.exe -3 tools/prepare_windows_python_runtime.py `
+            --output .python-runtime `
+            --cache .release-cache/python
+          if ($LASTEXITCODE -ne 0) {
+            throw "The fixed Python runtime could not be verified against the reviewed manifest."
+          }
+          $basePython = (Resolve-Path ".python-runtime/python.exe").Path
+          & $basePython -c "import sys; assert sys.version_info[:3] == (3, 14, 10); assert getattr(sys, '_is_gil_enabled', lambda: True)()"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The provisioned runtime is not normal-GIL CPython 3.14.10."
+          }
+          & $basePython -m venv --clear .build-store-venv
+          if ($LASTEXITCODE -ne 0) {
+            throw "The separate Store build environment could not be created."
+          }
+          $buildPython = (Resolve-Path ".build-store-venv/Scripts/python.exe").Path
+          & $buildPython -c "import sys; assert sys.prefix != sys.base_prefix; assert sys.version_info[:3] == (3, 14, 10)"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Store build environment is invalid."
+          }
+          "RUNTIME_PYTHON=$buildPython" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Verify the same-run FFmpeg evidence handoff
+        if: ${{ inputs.use_resolved_ffmpeg_evidence }}
+        shell: pwsh
+        run: |
+          $artifactRoot = "build/resolved-ffmpeg-evidence"
+          $handoff = "$artifactRoot/STORE-CANDIDATE-HANDOFF.json"
+          & "$env:RUNTIME_PYTHON" tools/store_candidate_handoff.py verify `
+            --artifact-root $artifactRoot `
+            --repository $env:GITHUB_REPOSITORY `
+            --source-commit $env:GITHUB_SHA `
+            --run-id $env:GITHUB_RUN_ID `
+            --run-attempt $env:GITHUB_RUN_ATTEMPT `
+            --evidence $handoff
+          if ($LASTEXITCODE -ne 0) {
+            throw "The resolved FFmpeg evidence is not from this exact run."
+          }
+
+      - name: Verify the same-run PDFium rebuild handoff
+        if: ${{ inputs.use_resolved_pdfium_evidence }}
+        shell: pwsh
+        run: |
+          $artifactRoot = "build/resolved-pdfium-evidence"
+          & "$env:RUNTIME_PYTHON" tools/rebuild_pdfium_pinned.py `
+            verify-handoff --root $artifactRoot
+          if ($LASTEXITCODE -ne 0) {
+            throw "The immutable PDFium handoff failed offline verification."
+          }
+          $handoff = Get-Content `
+            -LiteralPath "$artifactRoot/PDFIUM-REBUILD-HANDOFF.json" `
+            -Raw | ConvertFrom-Json
+          if ($handoff.repository -ne $env:GITHUB_REPOSITORY `
+              -or $handoff.source_commit -ne $env:GITHUB_SHA `
+              -or "$($handoff.workflow_run_id)" -ne $env:GITHUB_RUN_ID `
+              -or "$($handoff.workflow_run_attempt)" `
+                -ne $env:GITHUB_RUN_ATTEMPT) {
+            throw "The PDFium rebuild handoff is not from this exact run."
+          }
+
+      - name: Download the exact Store wheels
+        run: >-
+          & "$env:RUNTIME_PYTHON" -m pip download
+          --disable-pip-version-check
+          --dest .windows-store-wheelhouse
+          --only-binary=:all:
+          --platform win_amd64
+          --python-version 3.14
+          --implementation cp
+          --abi cp314
+          --no-deps
+          --require-hashes
+          -r requirements-windows-store.lock
+
+      - name: Install the hashed Store dependency set
+        run: >-
+          & "$env:RUNTIME_PYTHON" -m pip install
+          --disable-pip-version-check
+          --no-index
+          --find-links .windows-store-wheelhouse
+          --require-hashes
+          --only-binary=:all:
+          -r requirements-windows-store.lock
+
+      - name: Verify dependency profile and tests
+        run: |
+          & "$env:RUNTIME_PYTHON" tools/windows_lock.py verify requirements-windows-store.lock --requirements requirements-store.txt requirements-build.txt
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Store dependency lock does not match its requirements."
+          }
+          & "$env:RUNTIME_PYTHON" tools/prepare_windows_wheelhouse.py --lock requirements-windows-store.lock --output .windows-store-wheelhouse
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact Store wheelhouse could not be prepared."
+          }
+          & "$env:RUNTIME_PYTHON" tools/prepare_windows_wheelhouse.py --lock requirements-windows-store.lock --output .windows-store-wheelhouse --verify-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact Store wheelhouse did not reproduce."
+          }
+          & "$env:RUNTIME_PYTHON" -m pip check
+          if ($LASTEXITCODE -ne 0) {
+            throw "The installed Store dependency set is inconsistent."
+          }
+          & "$env:RUNTIME_PYTHON" -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Store-profile test suite failed."
+          }
+
+      - name: Build codec-reduced executables
+        run: '& "$env:RUNTIME_PYTHON" -m PyInstaller --noconfirm --clean EasySortStore.spec'
+
+      - name: Replace NumPy private runtime with the Store VCLibs framework
+        shell: pwsh
+        run: |
+          $framework = ".release-cache/vclibs/Microsoft.VCLibs.x64.14.00.Desktop.appx"
+          & "$env:RUNTIME_PYTHON" tools/prepare_store_vclibs.py `
+            download-framework --output $framework
+          if ($LASTEXITCODE -ne 0) {
+            throw "The pinned Microsoft VCLibs framework could not be authenticated."
+          }
+          & "$env:RUNTIME_PYTHON" tools/prepare_store_vclibs.py patch `
+            --bundle "dist/EasySort" `
+            --lock "requirements-windows-store.lock" `
+            --wheelhouse ".windows-store-wheelhouse" `
+            --framework-appx $framework `
+            --output "dist/EasySort/STORE-VCLIBS-EVIDENCE.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The Store VCLibs transform failed."
+          }
+          Copy-Item -LiteralPath "release/windows_numpy_toolchain.json" `
+            -Destination "dist/EasySort/windows_numpy_toolchain.json"
+          & "$env:RUNTIME_PYTHON" tools/prepare_store_vclibs.py verify `
+            --policy "dist/EasySort/windows_numpy_toolchain.json" `
+            --bundle "dist/EasySort" `
+            --evidence "dist/EasySort/STORE-VCLIBS-EVIDENCE.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The transformed Store bundle did not reproduce its VCLibs evidence."
+          }
+          & "dist/EasySort/EasySortWorker.exe" --numpy-vclibs-smoke-test
+          if ($LASTEXITCODE -ne 0) {
+            throw "The transformed packaged NumPy extensions did not load."
+          }
+
+      - name: Prove the Store profile and PDF runtime
+        shell: pwsh
+        run: |
+          Copy-Item -LiteralPath "requirements-windows-store.lock" `
+            -Destination "dist/EasySort/requirements-windows-store.lock"
+          Copy-Item `
+            -LiteralPath ".windows-store-wheelhouse/wheelhouse-manifest.json" `
+            -Destination "dist/EasySort/WINDOWS-STORE-WHEELHOUSE-MANIFEST.json"
+          $lockHash = (Get-FileHash `
+            -LiteralPath "requirements-windows-store.lock" `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+          @(
+            "EasySort Store-profile development build metadata"
+            "Build-Profile: store-no-heif"
+            "Dependency-Lock: requirements-windows-store.lock"
+            "Dependency-Lock-SHA256: $lockHash"
+            "Dependency-Wheelhouse-Manifest: WINDOWS-STORE-WHEELHOUSE-MANIFEST.json"
+            "Python-Runtime-Manifest: WINDOWS-PYTHON-RUNTIME-MANIFEST.json"
+            "Python-Runtime-License: PYTHON-RUNTIME-LICENSE.txt"
+            "NumPy-Toolchain-Policy: windows_numpy_toolchain.json"
+            "Store-VCLibs-Evidence: STORE-VCLIBS-EVIDENCE.json"
+            "Automated-Release-Content-Verified: false - protected verification has not run"
+            "Public-Release-Ready: false - developer validation only"
+          ) | Set-Content -LiteralPath "dist/EasySort/BUILD-INFO.txt" -Encoding utf8
+          $profile = & "dist/EasySort/EasySortWorker.exe" --build-profile
+          if ($LASTEXITCODE -ne 0 -or $profile -ne "Build profile: store-no-heif; HEIC/HEIF: disabled") {
+            throw "Unexpected Store worker profile: $profile"
+          }
+          & "dist/EasySort/EasySortWorker.exe" `
+            --pdf-smoke-test "tests/fixtures/pdfium-smoke.pdf"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Store-profile PDF smoke test failed."
+          }
+          & "$env:RUNTIME_PYTHON" tools/verify_store_profile.py `
+            --bundle "dist/EasySort" `
+            --worker "dist/EasySort/EasySortWorker.exe"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Excluded HEIC/HEIF components were found."
+          }
+
+      - name: Generate profile-specific license notices
+        shell: pwsh
+        run: |
+          & "$env:RUNTIME_PYTHON" tools/build_compliance.py `
+            --output "dist/EasySort" `
+            --requirements requirements-store.txt requirements-build.txt `
+            --lock requirements-windows-store.lock `
+            --runtime-manifest release/windows_python_runtime_manifest.json
+          if ($LASTEXITCODE -ne 0) {
+            throw "Store-profile notice generation failed."
+          }
+          $forbiddenNotice = Select-String `
+            -Path "dist/EasySort/THIRD_PARTY_NOTICES.md" `
+            -Pattern "pillow-heif|libheif|libde265|x265" `
+            -CaseSensitive:$false
+          if ($forbiddenNotice) {
+            throw "Store notices incorrectly claim that the HEIC/HEIF stack is bundled."
+          }
+
+      - name: Prepare and verify nested pydantic-core Cargo sources
+        shell: pwsh
+        run: |
+          $sourceTarget = "dist/EasySort/Third-Party Sources"
+          $budget = @(
+            "--workspace", ".",
+            "--planned-copy", "dist/EasySort", "1",
+            "--reserve-gib", "3",
+            "--output", "artifacts/store-source-copy-disk-budget.json"
+          )
+          if ($env:USE_RESOLVED_FFMPEG_EVIDENCE -eq "true") {
+            $budget += @(
+              "--planned-copy", "build/resolved-ffmpeg-evidence", "1")
+          }
+          if ($env:USE_RESOLVED_PDFIUM_EVIDENCE -eq "true") {
+            $budget += @(
+              "--planned-copy", "build/resolved-pdfium-evidence", "1")
+          }
+          & "$env:RUNTIME_PYTHON" tools/store_disk_budget.py @budget
+          if ($LASTEXITCODE -ne 0) {
+            throw "The runner lacks safe headroom for retained source copies."
+          }
+          if ($env:USE_RESOLVED_FFMPEG_EVIDENCE -eq "true") {
+            $artifactRoot = "build/resolved-ffmpeg-evidence"
+            $sourceInput = "$artifactRoot/Third-Party Sources"
+            if (Test-Path -LiteralPath $sourceTarget) {
+              throw "Refusing to merge resolved FFmpeg sources into an existing source tree."
+            }
+            Copy-Item -LiteralPath $sourceInput `
+              -Destination $sourceTarget -Recurse
+            Copy-Item -LiteralPath "$artifactRoot/STORE-CANDIDATE-HANDOFF.json" `
+              -Destination "dist/EasySort/STORE-CANDIDATE-HANDOFF.json"
+            & "$env:RUNTIME_PYTHON" tools/ffmpeg_relink.py verify-attachment `
+              --main-source-bundle $sourceTarget
+            if ($LASTEXITCODE -ne 0) {
+              throw "The copied FFmpeg source attachment failed verification."
+            }
+          } else {
+            & "$env:RUNTIME_PYTHON" tools/prepare_third_party_sources.py `
+              --lock "requirements-windows-store.lock" `
+              --profile store-no-heif `
+              --output $sourceTarget `
+              --cache ".release-cache" `
+              --allow-release-blockers
+            if ($LASTEXITCODE -ne 0) {
+              throw "Main third-party source preparation failed."
+            }
+          }
+          Copy-Item -LiteralPath "release/README.md" `
+            -Destination "$sourceTarget/README.md"
+          Copy-Item -LiteralPath "release/pdfium_deps_sources.json" `
+            -Destination "$sourceTarget/pdfium_deps_sources.json"
+          Copy-Item `
+            -LiteralPath "release/pdfium_binary_materials_audit.json" `
+            -Destination "$sourceTarget/pdfium_binary_materials_audit.json"
+          & "$env:RUNTIME_PYTHON" tools/prepare_pydantic_cargo_sources.py prepare `
+            --main-source-bundle $sourceTarget `
+            --output "$sourceTarget/pydantic-core-cargo" `
+            --cache ".release-cache/cargo"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Pydantic-core Cargo source preparation failed."
+          }
+          & "$env:RUNTIME_PYTHON" tools/prepare_pydantic_cargo_sources.py verify `
+            --main-source-bundle $sourceTarget `
+            --output "$sourceTarget/pydantic-core-cargo"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Pydantic-core Cargo source verification failed."
+          }
+          $requiredSources = @(
+            "dist/EasySort/Third-Party Sources/pydantic_core_cargo_sources.json",
+            "dist/EasySort/Third-Party Sources/pydantic-core-cargo/manifest.json",
+            "dist/EasySort/Third-Party Sources/pydantic-core-cargo/THIRD_PARTY_NOTICES.md"
+          )
+          foreach ($path in $requiredSources) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Required Cargo source evidence is missing: $path"
+            }
+          }
+          if ($env:USE_RESOLVED_PDFIUM_EVIDENCE -eq "true") {
+            $pdfiumRoot = "build/resolved-pdfium-evidence"
+            $materials = "$pdfiumRoot/pdfium-materials"
+            $config = Get-Content `
+              -LiteralPath "release/pdfium_deps_sources.json" -Raw |
+              ConvertFrom-Json
+            $rootArchive = `
+              "$materials/root-source/$($config.parent_source_filename)"
+            & "$env:RUNTIME_PYTHON" `
+              tools/prepare_pdfium_material_bundle.py prepare `
+              --main-source-bundle $sourceTarget `
+              --root-archive $rootArchive `
+              --recursive-deps "$materials/recursive-deps" `
+              --git-archives "$materials/git-archives" `
+              --binary-materials "$materials/binary-materials"
+            if ($LASTEXITCODE -ne 0) {
+              throw "The exact 29 Git and 13 binary PDFium materials could not be attached."
+            }
+            & "$env:RUNTIME_PYTHON" tools/rebuild_pdfium_pinned.py `
+              replace-bundle `
+              --bundle "dist/EasySort" `
+              --artifact "$pdfiumRoot/pdfium-rebuild" `
+              --materials $materials
+            if ($LASTEXITCODE -ne 0) {
+              throw "The locked wheel PDFium DLL was not replaced by the verified rebuild."
+            }
+            & "$env:RUNTIME_PYTHON" tools/rebuild_pdfium_pinned.py `
+              resolve-blocker `
+              --bundle "dist/EasySort" `
+              --source-manifest "$sourceTarget/manifest.json" `
+              --trusted-manifest "release/third_party_sources.json"
+            if ($LASTEXITCODE -ne 0) {
+              throw "The PDFium material/rebuild technical gates could not be resolved."
+            }
+            & "$env:RUNTIME_PYTHON" tools/rebuild_pdfium_pinned.py `
+              verify-bundle --bundle "dist/EasySort"
+            if ($LASTEXITCODE -ne 0) {
+              throw "The retained PDFium rebuild no longer matches the runtime DLL."
+            }
+            Copy-Item -LiteralPath `
+              "$pdfiumRoot/PDFIUM-REBUILD-HANDOFF.json" `
+              -Destination "dist/EasySort/PDFIUM-REBUILD-HANDOFF.json"
+            & "dist/EasySort/EasySortWorker.exe" `
+              --pdf-smoke-test "tests/fixtures/pdfium-smoke.pdf"
+            if ($LASTEXITCODE -ne 0) {
+              throw "The final bundle did not load the rebuilt PDFium DLL."
+            }
+          } elseif (Test-Path -LiteralPath `
+              "build/resolved-pdfium-evidence") {
+            throw "Unexpected PDFium handoff in a standalone development build."
+          }
+          $consumedHandoffs = @()
+          if ($env:USE_RESOLVED_FFMPEG_EVIDENCE -eq "true") {
+            $consumedHandoffs += "build/resolved-ffmpeg-evidence"
+          }
+          if ($env:USE_RESOLVED_PDFIUM_EVIDENCE -eq "true") {
+            $consumedHandoffs += "build/resolved-pdfium-evidence"
+          }
+          foreach ($path in $consumedHandoffs) {
+            Remove-Item -LiteralPath $path -Recurse -Force
+            if (Test-Path -LiteralPath $path) {
+              throw "A consumed native handoff could not be removed: $path"
+            }
+          }
+          foreach ($path in @("build/EasySort")) {
+            if (Test-Path -LiteralPath $path) {
+              Remove-Item -LiteralPath $path -Recurse -Force
+            }
+            if (Test-Path -LiteralPath $path) {
+              throw "A consumed build cache could not be removed: $path"
+            }
+          }
+
+      - name: Assemble and audit the Store development candidate
+        shell: pwsh
+        run: |
+          $bundle = "dist/EasySort"
+          $sourceRoot = "$bundle/Third-Party Sources"
+          $repositoryFiles = @(
+            "LICENSE", "LICENSE.md", "SOURCE_CODE.md", "STORE_EULA.md",
+            "PRIVACY.md", "STORE_RELEASE_CHECKLIST.md", "USER_GUIDE.md",
+            "USER_GUIDE.ja.md", "USER_GUIDE.zh-CN.md"
+          )
+          foreach ($path in $repositoryFiles) {
+            Copy-Item -LiteralPath $path -Destination "$bundle/$path"
+          }
+          Copy-Item -LiteralPath "release/local_only_network_policy.json" `
+            -Destination "$bundle/LOCAL-NETWORK-POLICY.json"
+          Copy-Item -LiteralPath "release/windows_python_runtime_manifest.json" `
+            -Destination "$bundle/WINDOWS-PYTHON-RUNTIME-MANIFEST.json"
+          Copy-Item -LiteralPath ".python-runtime/LICENSE.txt" `
+            -Destination "$bundle/PYTHON-RUNTIME-LICENSE.txt"
+
+          $sourceChanges = @(git status --porcelain --untracked-files=normal)
+          if ($LASTEXITCODE -ne 0 -or $sourceChanges.Count -ne 0) {
+            throw "The source tree changed before source-bound evidence generation."
+          }
+          git archive --format=zip `
+            --output="$bundle/EasySort-Source.zip" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact application source archive could not be created."
+          }
+          $lockHash = (Get-FileHash `
+            -LiteralPath "requirements-windows-store.lock" `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+          $licenseManifestHash = (Get-FileHash `
+            -LiteralPath "$bundle/Third-Party Licenses/manifest.json" `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+          $noticeHash = (Get-FileHash `
+            -LiteralPath "$bundle/THIRD_PARTY_NOTICES.md" `
+            -Algorithm SHA256).Hash.ToLowerInvariant()
+          @(
+            "EasySort Store-profile development candidate metadata"
+            "License: GPL-3.0-or-later"
+            "Build-Profile: store-no-heif"
+            "Source-Commit: $env:GITHUB_SHA"
+            "Source-Repository: https://github.com/$env:GITHUB_REPOSITORY"
+            "Source-Tree: https://github.com/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA"
+            "Application-Source-Archive-In-Package: EasySort-Source.zip"
+            "Dependency-Lock: requirements-windows-store.lock"
+            "Dependency-Lock-SHA256: $lockHash"
+            "Dependency-Wheelhouse-Manifest: WINDOWS-STORE-WHEELHOUSE-MANIFEST.json"
+            "Third-Party-Source-Manifest: Third-Party Sources/manifest.json"
+            "Pydantic-Cargo-Source-Manifest: Third-Party Sources/pydantic-core-cargo/manifest.json"
+            "Local-Network-Policy: LOCAL-NETWORK-POLICY.json"
+            "Local-Network-Audit: LOCAL-NETWORK-AUDIT.json"
+            "Python-Runtime-Manifest: WINDOWS-PYTHON-RUNTIME-MANIFEST.json"
+            "Python-Runtime-License: PYTHON-RUNTIME-LICENSE.txt"
+            "NumPy-Toolchain-Policy: windows_numpy_toolchain.json"
+            "Store-VCLibs-Evidence: STORE-VCLIBS-EVIDENCE.json"
+            "Third-Party-License-Manifest: Third-Party Licenses/manifest.json"
+            "Third-Party-License-Manifest-SHA256: $licenseManifestHash"
+            "Third-Party-Notices: THIRD_PARTY_NOTICES.md"
+            "Third-Party-Notices-SHA256: $noticeHash"
+            "Automated-Release-Content-Verified: false - protected verification has not run"
+            "Public-Release-Ready: false - external publisher authorization required"
+          ) | Set-Content -LiteralPath "$bundle/BUILD-INFO.txt" -Encoding utf8
+
+          $handoffPath = "$bundle/STORE-CANDIDATE-HANDOFF.json"
+          if ($env:USE_RESOLVED_FFMPEG_EVIDENCE -eq "true") {
+            if (-not (Test-Path -LiteralPath $handoffPath -PathType Leaf)) {
+              throw "The same-run FFmpeg handoff was not retained in the candidate."
+            }
+            $handoffValue = Get-Content -LiteralPath $handoffPath -Raw |
+              ConvertFrom-Json
+            if ($handoffValue.repository -ne $env:GITHUB_REPOSITORY `
+                -or $handoffValue.source_commit -ne $env:GITHUB_SHA `
+                -or "$($handoffValue.workflow_run_id)" -ne $env:GITHUB_RUN_ID `
+                -or "$($handoffValue.workflow_run_attempt)" -ne $env:GITHUB_RUN_ATTEMPT) {
+              throw "The retained FFmpeg handoff identity changed after verification."
+            }
+            $handoffHash = (Get-FileHash -LiteralPath $handoffPath `
+              -Algorithm SHA256).Hash.ToLowerInvariant()
+            @(
+              "FFmpeg-Handoff: STORE-CANDIDATE-HANDOFF.json"
+              "FFmpeg-Handoff-SHA256: $handoffHash"
+              "FFmpeg-Handoff-Run: $env:GITHUB_RUN_ID/$env:GITHUB_RUN_ATTEMPT"
+            ) | Add-Content -LiteralPath "$bundle/BUILD-INFO.txt" -Encoding utf8
+          } elseif (Test-Path -LiteralPath $handoffPath) {
+            throw "Unexpected FFmpeg handoff in a standalone development build."
+          }
+          $pdfiumHandoffPath = "$bundle/PDFIUM-REBUILD-HANDOFF.json"
+          if ($env:USE_RESOLVED_PDFIUM_EVIDENCE -eq "true") {
+            if (-not (Test-Path -LiteralPath $pdfiumHandoffPath `
+                -PathType Leaf)) {
+              throw "The same-run PDFium handoff was not retained in the candidate."
+            }
+            $pdfiumHandoff = Get-Content `
+              -LiteralPath $pdfiumHandoffPath -Raw | ConvertFrom-Json
+            if ($pdfiumHandoff.repository -ne $env:GITHUB_REPOSITORY `
+                -or $pdfiumHandoff.source_commit -ne $env:GITHUB_SHA `
+                -or "$($pdfiumHandoff.workflow_run_id)" `
+                  -ne $env:GITHUB_RUN_ID `
+                -or "$($pdfiumHandoff.workflow_run_attempt)" `
+                  -ne $env:GITHUB_RUN_ATTEMPT) {
+              throw "The retained PDFium handoff identity changed after verification."
+            }
+            $pdfiumHandoffHash = (Get-FileHash `
+              -LiteralPath $pdfiumHandoffPath `
+              -Algorithm SHA256).Hash.ToLowerInvariant()
+            @(
+              "PDFium-Handoff: PDFIUM-REBUILD-HANDOFF.json"
+              "PDFium-Handoff-SHA256: $pdfiumHandoffHash"
+              "PDFium-Handoff-Run: $env:GITHUB_RUN_ID/$env:GITHUB_RUN_ATTEMPT"
+            ) | Add-Content -LiteralPath "$bundle/BUILD-INFO.txt" -Encoding utf8
+          } elseif (Test-Path -LiteralPath $pdfiumHandoffPath) {
+            throw "Unexpected PDFium handoff in a standalone development build."
+          }
+
+          & "$env:RUNTIME_PYTHON" tools/audit_local_network_policy.py generate `
+            --source-archive "$bundle/EasySort-Source.zip" `
+            --source-commit $env:GITHUB_SHA `
+            --lock "$bundle/requirements-windows-store.lock" `
+            --policy "$bundle/LOCAL-NETWORK-POLICY.json" `
+            --output "$bundle/LOCAL-NETWORK-AUDIT.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The first-party local-only network audit failed."
+          }
+          & "$env:RUNTIME_PYTHON" tools/audit_local_network_policy.py verify `
+            --source-archive "$bundle/EasySort-Source.zip" `
+            --source-commit $env:GITHUB_SHA `
+            --lock "$bundle/requirements-windows-store.lock" `
+            --policy "$bundle/LOCAL-NETWORK-POLICY.json" `
+            --evidence "$bundle/LOCAL-NETWORK-AUDIT.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The local-network evidence did not reproduce."
+          }
+
+          & "$env:RUNTIME_PYTHON" tools/audit_windows_binaries.py `
+            --bundle $bundle `
+            --output "$bundle/WINDOWS-BINARY-INVENTORY.json" `
+            --policy "release/windows_binary_source_map.json" `
+            --source-manifest "$sourceRoot/manifest.json" `
+            --lock "requirements-windows-store.lock" `
+            --wheelhouse ".windows-store-wheelhouse" `
+            --runtime-manifest "release/windows_python_runtime_manifest.json" `
+            --resolve-source-blocker
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact Store binary inventory is incomplete."
+          }
+          & "$env:RUNTIME_PYTHON" tools/build_spdx_sbom.py --bundle $bundle
+          if ($LASTEXITCODE -ne 0) {
+            throw "The deterministic Store SPDX SBOM could not be generated."
+          }
+          & "$env:RUNTIME_PYTHON" tools/build_spdx_sbom.py `
+            --bundle $bundle --verify-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "The deterministic Store SPDX SBOM did not reproduce."
+          }
+          & "$env:RUNTIME_PYTHON" tools/verify_store_profile.py `
+            --bundle $bundle `
+            --worker "$bundle/EasySortWorker.exe"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The assembled candidate no longer matches the Store profile."
+          }
+
+      - name: Stage and roundtrip an unsigned development-only MSIX
+        shell: pwsh
+        run: |
+          & "$env:RUNTIME_PYTHON" tools/store_disk_budget.py `
+            --workspace . `
+            --planned-copy "dist/EasySort" 3 `
+            --reserve-gib 3 `
+            --output "artifacts/store-msix-roundtrip-disk-budget.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The runner lacks safe headroom for MSIX staging and roundtrip."
+          }
+          $identity = "EasySort.DevelopmentCandidate"
+          $publisher = "CN=EasySort Development Candidate"
+          $version = "1.0.0.0"
+          & "$env:RUNTIME_PYTHON" tools/build_msix.py `
+            --input "dist/EasySort" `
+            --staging "build/msix/store-development-staging" `
+            --identity-name $identity `
+            --publisher $publisher `
+            --version $version `
+            --display-name "EasySort Development Candidate" `
+            --allow-placeholder-assets `
+            --development-candidate `
+            --stage-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "Development candidate staging failed."
+          }
+          if ($env:USE_RESOLVED_FFMPEG_EVIDENCE -eq "true" `
+              -and -not (Test-Path -LiteralPath `
+                "build/msix/store-development-staging/STORE-CANDIDATE-HANDOFF.json" `
+                -PathType Leaf)) {
+            throw "The staged MSIX omitted the same-run FFmpeg handoff."
+          }
+          if ($env:USE_RESOLVED_PDFIUM_EVIDENCE -eq "true" `
+              -and -not (Test-Path -LiteralPath `
+                "build/msix/store-development-staging/PDFIUM-REBUILD-HANDOFF.json" `
+                -PathType Leaf)) {
+            throw "The staged MSIX omitted the same-run PDFium handoff."
+          }
+          & "$env:RUNTIME_PYTHON" tools/verify_msix_roundtrip.py package `
+            --staging "build/msix/store-development-staging" `
+            --output "artifacts/EasySort-Store-development-unsigned.msix" `
+            --unpack-dir "build/msix/store-development-unpacked" `
+            --identity-name $identity `
+            --publisher $publisher `
+            --version $version `
+            --require "BUILD-INFO.txt" `
+            --require "requirements-windows-store.lock" `
+            --require "WINDOWS-STORE-WHEELHOUSE-MANIFEST.json" `
+            --require "LOCAL-NETWORK-POLICY.json" `
+            --require "LOCAL-NETWORK-AUDIT.json" `
+            --require "WINDOWS-PYTHON-RUNTIME-MANIFEST.json" `
+            --require "PYTHON-RUNTIME-LICENSE.txt" `
+            --require "windows_numpy_toolchain.json" `
+            --require "STORE-VCLIBS-EVIDENCE.json" `
+            --require "EASYSORT-SPDX-SBOM.spdx.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Unsigned development candidate MSIX roundtrip failed."
+          }
+          $roundtripPath = `
+            "artifacts/EasySort-Store-development-unsigned.msix.roundtrip.json"
+          $roundtrip = Get-Content -LiteralPath $roundtripPath -Raw |
+            ConvertFrom-Json
+          if ($roundtrip.strict_release_gates -ne $false) {
+            throw "A development candidate must never claim strict release gates."
+          }
+          $readyLines = @(
+            Get-Content -LiteralPath `
+              "build/msix/store-development-staging/BUILD-INFO.txt" |
+            Where-Object { $_ -match '^Public-Release-Ready:' })
+          if ($readyLines.Count -ne 1 `
+              -or $readyLines[0] -notmatch '^Public-Release-Ready:\s*false(?:\s|$)') {
+            throw "A development candidate must remain Public-Release-Ready: false."
+          }
+          $loose = "build/msix/store-development-unpacked"
+          if (-not (Test-Path -LiteralPath "$loose/AppxManifest.xml" `
+              -PathType Leaf)) {
+            throw "The roundtrip-verified loose development layout is missing."
+          }
+          $staging = "build/msix/store-development-staging"
+          Remove-Item -LiteralPath $staging -Recurse -Force
+          if (Test-Path -LiteralPath $staging) {
+            throw "A verified MSIX intermediate could not be removed: $staging"
+          }
+
+      - name: Register the development package and prove the Store-signed VCLibs runtime
+        # Appx is a Windows PowerShell module. Avoid PowerShell 7's
+        # WinPSCompat remoting layer for package registration and cleanup.
+        shell: powershell
+        timeout-minutes: 30
+        run: |
+          $ErrorActionPreference = "Stop"
+          $identity = "EasySort.DevelopmentCandidate"
+          $publisher = "CN=EasySort Development Candidate"
+          $unsigned = (Resolve-Path `
+            "artifacts/EasySort-Store-development-unsigned.msix").Path
+          $roundtrip = (Resolve-Path `
+            "artifacts/EasySort-Store-development-unsigned.msix.roundtrip.json").Path
+          $signed = Join-Path $PWD `
+            "artifacts/EasySort-Store-development-installed-smoke.msix"
+          $loose = (Resolve-Path `
+            "build/msix/store-development-unpacked").Path
+          $looseManifest = Join-Path $loose "AppxManifest.xml"
+          $framework = (Resolve-Path `
+            ".release-cache/vclibs/Microsoft.VCLibs.x64.14.00.Desktop.appx").Path
+          $policyPath = (Resolve-Path `
+            "release/windows_numpy_toolchain.json").Path
+          $policy = Get-Content -LiteralPath $policyPath -Raw |
+            ConvertFrom-Json
+          $frameworkName = $policy.store_framework.name
+          $frameworkPublisher = $policy.store_framework.publisher
+          $frameworkPublisherId = "8wekyb3d8bbwe"
+          $frameworkFamilyName = `
+            "${frameworkName}_${frameworkPublisherId}"
+          $frameworkMinimumVersion = `
+            [version]$policy.store_framework.min_version
+          $frameworkReferenceVersion = `
+            $policy.store_framework.reference_appx.identity_version
+          $frameworkReferenceFullName = `
+            "${frameworkName}_${frameworkReferenceVersion}_x64__${frameworkPublisherId}"
+          $smokeLog = Join-Path $PWD `
+            "artifacts/installed-msix-vclibs-smoke.log"
+          $evidence = Join-Path $PWD `
+            "artifacts/INSTALLED-MSIX-VCLIBS-SMOKE.json"
+          $resolutionRoot = Join-Path $PWD `
+            "artifacts/vclibs-installed-source-resolution"
+          $resolvedManifest = Join-Path $resolutionRoot "manifest.json"
+          $attachmentDir = Join-Path $resolutionRoot `
+            "vclibs-installed-smoke"
+          $cert = $null
+          $packageAddAttempted = $false
+          $frameworkAddAttempted = $false
+          $frameworkAddedFullName = $null
+          $resolvedFrameworkFullName = $null
+          $operationError = $null
+          $cleanupErrors = @()
+
+          function Get-CompatibleVclibsFrameworks {
+            $namedX64 = @(
+              Get-AppxPackage -Name $frameworkName `
+                -PackageTypeFilter Framework `
+                -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.Name -eq $frameworkName `
+                  -and "$($_.Architecture)" -eq "X64"
+              }
+            )
+            $compatible = @(
+              $namedX64 | Where-Object {
+                $_.Publisher -eq $frameworkPublisher `
+                  -and $_.PublisherId -eq $frameworkPublisherId `
+                  -and $_.PackageFamilyName -eq $frameworkFamilyName `
+                  -and ([version]"$($_.Version)") -ge `
+                    $frameworkMinimumVersion `
+                  -and $_.IsDevelopmentMode -is [bool] `
+                  -and $_.IsDevelopmentMode -eq $false `
+                  -and "$($_.SignatureKind)" -eq "Store"
+              }
+            )
+            if ($namedX64.Count -ne $compatible.Count) {
+              throw "An installed x64 VCLibs package failed the Microsoft Store identity or version policy."
+            }
+            if ($compatible.Count -gt 1) {
+              throw "More than one compatible x64 VCLibs framework is registered."
+            }
+            return @($compatible)
+          }
+
+          try {
+            if (Test-Path -LiteralPath $signed) {
+              throw "Refusing to replace a development-signed smoke package."
+            }
+            $existing = @(
+              Get-AppxPackage -Name $identity -ErrorAction SilentlyContinue
+            )
+            if ($existing.Count -ne 0) {
+              throw "The exact development package identity is already registered."
+            }
+            $compatibleFrameworks = @(Get-CompatibleVclibsFrameworks)
+            if (-not (Test-Path -LiteralPath $looseManifest -PathType Leaf)) {
+              throw "The roundtrip-verified loose development manifest is missing."
+            }
+            $looseWorker = Join-Path $loose "EasySortWorker.exe"
+            if (-not (Test-Path -LiteralPath $looseWorker -PathType Leaf)) {
+              throw "The roundtrip-verified loose Worker is missing."
+            }
+            $looseItem = Get-Item -LiteralPath $loose -Force
+            if (($looseItem.Attributes -band `
+                [IO.FileAttributes]::ReparsePoint) -ne 0) {
+              throw "The loose development layout must not be a reparse point."
+            }
+            $developerMode = Get-ItemProperty -LiteralPath `
+              "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" `
+              -Name AllowDevelopmentWithoutDevLicense -ErrorAction Stop
+            if ($developerMode.AllowDevelopmentWithoutDevLicense -ne 1) {
+              throw "The hosted runner must already have Developer Mode enabled."
+            }
+            Copy-Item -LiteralPath $unsigned -Destination $signed
+            $cert = New-SelfSignedCertificate `
+              -Type Custom `
+              -Subject $publisher `
+              -FriendlyName "EasySort ephemeral CI MSIX smoke only" `
+              -CertStoreLocation "Cert:\CurrentUser\My" `
+              -KeyAlgorithm RSA `
+              -KeyLength 2048 `
+              -HashAlgorithm SHA256 `
+              -KeyUsage DigitalSignature `
+              -KeyExportPolicy NonExportable `
+              -NotAfter (Get-Date).AddDays(1) `
+              -TextExtension @(
+                "2.5.29.37={text}1.3.6.1.5.5.7.3.3",
+                "2.5.29.19={text}"
+              )
+            if ($cert.Subject -ne $publisher -or -not $cert.HasPrivateKey) {
+              throw "The ephemeral development certificate is invalid."
+            }
+            $basicConstraints = @(
+              $cert.Extensions |
+                Where-Object { $_.Oid.Value -eq "2.5.29.19" }
+            )
+            if ($basicConstraints.Count -ne 1) {
+              throw "The ephemeral development certificate must have basic constraints."
+            }
+            $parsedBasicConstraints = [System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new(
+              $basicConstraints[0], $basicConstraints[0].Critical)
+            if ($parsedBasicConstraints.CertificateAuthority) {
+              throw "The ephemeral development certificate must be an end entity."
+            }
+            # Keep the non-exportable key only in My for SignTool. Runtime
+            # validation uses Windows' documented loose-layout registration
+            # path, so no Root, TrustedPeople, or Appx policy is weakened.
+            foreach ($trustPath in @(
+                "Cert:\CurrentUser\TrustedPeople\$($cert.Thumbprint)",
+                "Cert:\CurrentUser\Root\$($cert.Thumbprint)")) {
+              if (Test-Path -LiteralPath $trustPath) {
+                throw "The ephemeral development certificate must remain untrusted."
+              }
+            }
+            Write-Host "The ephemeral development certificate remains untrusted."
+
+            $signTools = @(
+              Get-ChildItem `
+                "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" `
+                -File -ErrorAction SilentlyContinue |
+              Sort-Object -Property FullName
+            )
+            if ($signTools.Count -eq 0) {
+              throw "Windows SDK SignTool.exe was not found."
+            }
+            $signTool = $signTools[-1].FullName
+            Write-Host "Signing the development-only installed-smoke MSIX."
+            & $signTool sign /fd SHA256 /sha1 $cert.Thumbprint /s My $signed
+            if ($LASTEXITCODE -ne 0) {
+              throw "Development-only MSIX signing failed."
+            }
+            $signedSizeBeforeVerify = `
+              (Get-Item -LiteralPath $signed -Force).Length
+            $signedHashBeforeVerify = `
+              (Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash
+            Write-Host "Verifying the development-only MSIX signature."
+            & "$env:RUNTIME_PYTHON" `
+              tools/store_vclibs_installed_smoke.py `
+              verify-development-signature `
+              --signed-msix $signed `
+              --certificate-thumbprint $cert.Thumbprint `
+              --signtool $signTool
+            if ($LASTEXITCODE -ne 0) {
+              throw "The development-only MSIX signature did not verify."
+            }
+            if ((Get-Item -LiteralPath $signed -Force).Length `
+                -ne $signedSizeBeforeVerify `
+                -or (Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash `
+                -ne $signedHashBeforeVerify) {
+              throw "The signed development MSIX changed during verification."
+            }
+            Write-Host "The development-only MSIX signature is verified."
+
+            if ($compatibleFrameworks.Count -eq 0) {
+              Write-Host "Installing the pinned Microsoft-signed VCLibs fallback."
+              $frameworkAddAttempted = $true
+              $frameworkAddedFullName = $frameworkReferenceFullName
+              Add-AppxPackage -Path $framework
+              $compatibleFrameworks = @(Get-CompatibleVclibsFrameworks)
+              if ($compatibleFrameworks.Count -ne 1 `
+                  -or $compatibleFrameworks[0].PackageFullName -ne `
+                    $frameworkReferenceFullName) {
+                throw "The pinned Microsoft Store-signed VCLibs fallback was not installed exactly once."
+              }
+            }
+            if ($compatibleFrameworks.Count -ne 1) {
+              throw "A unique compatible Microsoft Store-signed VCLibs framework is required."
+            }
+            $resolvedFrameworkFullName = `
+              $compatibleFrameworks[0].PackageFullName
+            Write-Host "Using VCLibs runtime $resolvedFrameworkFullName."
+            $icacls = Join-Path $env:SystemRoot "System32\icacls.exe"
+            if (-not (Test-Path -LiteralPath $icacls -PathType Leaf)) {
+              throw "Windows icacls.exe was not found."
+            }
+            & $icacls $loose /grant `
+              "*S-1-15-2-1:(OI)(CI)(RX)" /T /C /Q
+            if ($LASTEXITCODE -ne 0) {
+              throw "The loose layout read ACL could not be applied."
+            }
+            $packageAddAttempted = $true
+            Write-Host "Registering the roundtrip-verified loose development package."
+            Add-AppxPackage -Register $looseManifest
+            if ((Get-Item -LiteralPath $signed -Force).Length `
+                -ne $signedSizeBeforeVerify `
+                -or (Get-FileHash -LiteralPath $signed -Algorithm SHA256).Hash `
+                -ne $signedHashBeforeVerify) {
+              throw "The signed development MSIX changed during registration."
+            }
+            $registeredPackages = @(
+              Get-AppxPackage -Name $identity -ErrorAction Stop |
+                Where-Object { $_.Publisher -eq $publisher }
+            )
+            $trimChars = [char[]]@(
+              [IO.Path]::DirectorySeparatorChar,
+              [IO.Path]::AltDirectorySeparatorChar)
+            $expectedInstallLocation = `
+              ([IO.Path]::GetFullPath($loose)).TrimEnd($trimChars)
+            $actualInstallLocation = if ($registeredPackages.Count -eq 1) {
+              ([IO.Path]::GetFullPath(
+                [string]$registeredPackages[0].InstallLocation)).TrimEnd(
+                  $trimChars)
+            } else {
+              ""
+            }
+            if ($registeredPackages.Count -ne 1 `
+                -or -not [string]::Equals(
+                  $actualInstallLocation, $expectedInstallLocation,
+                  [StringComparison]::OrdinalIgnoreCase)) {
+              throw "The loose development package registration is invalid."
+            }
+            Write-Host "The loose development package and dependency are registered."
+
+            $common = @(
+              "--unsigned-msix", $unsigned,
+              "--signed-msix", $signed,
+              "--roundtrip-evidence", $roundtrip,
+              "--framework-appx", $framework,
+              "--framework-package-full-name", $resolvedFrameworkFullName,
+              "--policy", $policyPath,
+              "--smoke-log", $smokeLog,
+              "--certificate-thumbprint", $cert.Thumbprint,
+              "--repository", $env:GITHUB_REPOSITORY,
+              "--source-commit", $env:GITHUB_SHA,
+              "--run-id", $env:GITHUB_RUN_ID,
+              "--run-attempt", $env:GITHUB_RUN_ATTEMPT,
+              "--signtool", $signTool
+            )
+            Write-Host "Running the Worker in the installed package context."
+            & "$env:RUNTIME_PYTHON" `
+              tools/store_vclibs_installed_smoke.py record `
+              @common --loose-layout $loose --output $evidence
+            if ($LASTEXITCODE -ne 0) {
+              throw "Installed-MSIX VCLibs evidence creation failed."
+            }
+            Write-Host "Reproducing the installed-package VCLibs evidence."
+            & "$env:RUNTIME_PYTHON" `
+              tools/store_vclibs_installed_smoke.py verify `
+              @common --evidence $evidence
+            if ($LASTEXITCODE -ne 0) {
+              throw "Installed-MSIX VCLibs evidence did not reproduce."
+            }
+            Write-Host "The installed-package VCLibs evidence is verified."
+
+            New-Item -ItemType Directory -Path $resolutionRoot |
+              Out-Null
+            Copy-Item -LiteralPath `
+              "dist/EasySort/Third-Party Sources/manifest.json" `
+              -Destination $resolvedManifest
+            & "$env:RUNTIME_PYTHON" `
+              tools/store_vclibs_installed_smoke.py resolve-blocker `
+              @common `
+              --evidence $evidence `
+              --source-manifest $resolvedManifest `
+              --trusted-manifest "release/third_party_sources.json" `
+              --bundle "dist/EasySort" `
+              --attachment-dir $attachmentDir
+            if ($LASTEXITCODE -ne 0) {
+              throw "The verified VCLibs blocker could not be resolved."
+            }
+            & "$env:RUNTIME_PYTHON" `
+              tools/store_vclibs_installed_smoke.py verify-resolution `
+              --bundle "dist/EasySort" `
+              --source-manifest $resolvedManifest `
+              --attachment-dir $attachmentDir `
+              --trusted-manifest "release/third_party_sources.json"
+            if ($LASTEXITCODE -ne 0) {
+              throw "The VCLibs blocker resolution did not reproduce."
+            }
+            $bundleSourceRoot = `
+              "dist/EasySort/Third-Party Sources"
+            Copy-Item -LiteralPath $resolvedManifest `
+              -Destination "$bundleSourceRoot/manifest.json" -Force
+            Copy-Item -LiteralPath $attachmentDir `
+              -Destination "$bundleSourceRoot/vclibs-installed-smoke" `
+              -Recurse
+            & "$env:RUNTIME_PYTHON" `
+              tools/store_vclibs_installed_smoke.py verify-resolution `
+              --bundle "dist/EasySort" `
+              --source-manifest "$bundleSourceRoot/manifest.json" `
+              --attachment-dir `
+                "$bundleSourceRoot/vclibs-installed-smoke" `
+              --trusted-manifest "release/third_party_sources.json"
+            if ($LASTEXITCODE -ne 0) {
+              throw "The installed-smoke resolution was not retained in the bundle."
+            }
+            if ($env:USE_RESOLVED_FFMPEG_EVIDENCE -eq "true" `
+                -and $env:USE_RESOLVED_PDFIUM_EVIDENCE -eq "true") {
+              & "$env:RUNTIME_PYTHON" `
+                tools/finalize_compiled_sources.py `
+                --bundle "dist/EasySort" `
+                --trusted-manifest "release/third_party_sources.json" `
+                --binary-policy "release/windows_binary_source_map.json"
+              if ($LASTEXITCODE -ne 0) {
+                throw "The aggregate compiled-source gate could not be finalized from reverified evidence."
+              }
+            }
+            & "$env:RUNTIME_PYTHON" tools/build_spdx_sbom.py `
+              --bundle "dist/EasySort"
+            if ($LASTEXITCODE -ne 0) {
+              throw "The SPDX SBOM could not be refreshed after VCLibs resolution."
+            }
+            & "$env:RUNTIME_PYTHON" tools/build_spdx_sbom.py `
+              --bundle "dist/EasySort" --verify-only
+            if ($LASTEXITCODE -ne 0) {
+              throw "The refreshed SPDX SBOM did not reproduce."
+            }
+            $signedHash = (Get-FileHash -LiteralPath $signed `
+              -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$signedHash  $(Split-Path -Leaf $signed)" |
+              Set-Content -LiteralPath "$signed.sha256" -Encoding ascii
+          } catch {
+            $operationError = $_
+          } finally {
+            try {
+              if ($packageAddAttempted) {
+                $developmentPackages = @(
+                  Get-AppxPackage -Name $identity `
+                    -ErrorAction SilentlyContinue |
+                  Where-Object { $_.Publisher -eq $publisher }
+                )
+                foreach ($item in $developmentPackages) {
+                  Remove-AppxPackage -Package $item.PackageFullName `
+                    -ErrorAction Stop
+                }
+              }
+            } catch {
+              $cleanupErrors += "App cleanup failed: $($_.Exception.Message)"
+            }
+            try {
+              if ($frameworkAddAttempted) {
+                $addedFrameworks = @(
+                  Get-AppxPackage -Name $frameworkName `
+                    -PackageTypeFilter Framework `
+                    -ErrorAction SilentlyContinue |
+                  Where-Object {
+                    $_.PackageFullName -eq $frameworkAddedFullName
+                  }
+                )
+                foreach ($item in $addedFrameworks) {
+                  Remove-AppxPackage -Package $item.PackageFullName `
+                    -ErrorAction Stop
+                }
+              }
+            } catch {
+              $cleanupErrors += `
+                "Framework cleanup failed: $($_.Exception.Message)"
+            }
+            try {
+              if (Test-Path -LiteralPath $loose) {
+                Remove-Item -LiteralPath $loose -Recurse -Force
+              }
+            } catch {
+              $cleanupErrors += `
+                "Loose-layout cleanup failed: $($_.Exception.Message)"
+            }
+            if ($cert) {
+              $certificatePaths = @(
+                "Cert:\CurrentUser\TrustedPeople\$($cert.Thumbprint)",
+                "Cert:\CurrentUser\Root\$($cert.Thumbprint)",
+                "Cert:\CurrentUser\My\$($cert.Thumbprint)"
+              )
+              foreach ($certificatePath in $certificatePaths) {
+                try {
+                  if (Test-Path -LiteralPath $certificatePath) {
+                    Remove-Item -LiteralPath $certificatePath -Force
+                  }
+                } catch {
+                  $cleanupErrors += `
+                    "Certificate cleanup failed for ${certificatePath}: " + `
+                    $_.Exception.Message
+                }
+              }
+            }
+          }
+
+          if ($packageAddAttempted -and @(
+              Get-AppxPackage -Name $identity `
+                -ErrorAction SilentlyContinue |
+              Where-Object { $_.Publisher -eq $publisher }
+            ).Count -ne 0) {
+            $cleanupErrors += `
+              "The loose development package remained registered after cleanup."
+          }
+          if (Test-Path -LiteralPath $loose) {
+            $cleanupErrors += `
+              "The loose development layout remained after cleanup."
+          }
+          if ($cert -and (
+              (Test-Path -LiteralPath `
+                "Cert:\CurrentUser\TrustedPeople\$($cert.Thumbprint)") `
+              -or (Test-Path -LiteralPath `
+                "Cert:\CurrentUser\Root\$($cert.Thumbprint)") `
+              -or (Test-Path -LiteralPath `
+                "Cert:\CurrentUser\My\$($cert.Thumbprint)"))) {
+            $cleanupErrors += `
+              "The ephemeral development certificate remained after cleanup."
+          }
+          $remainingFrameworks = @(
+              Get-AppxPackage -Name $frameworkName `
+                -PackageTypeFilter Framework `
+                -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.PackageFullName -eq $frameworkAddedFullName
+              }
+            )
+          if ($frameworkAddAttempted `
+              -and $remainingFrameworks.Count -ne 0) {
+            $cleanupErrors += `
+              "The CI-installed VCLibs framework remained after cleanup."
+          }
+          if ($operationError) {
+            if ($cleanupErrors.Count -ne 0) {
+              throw ($operationError.Exception.Message + `
+                " | " + ($cleanupErrors -join " | "))
+            }
+            throw $operationError
+          }
+          if ($cleanupErrors.Count -ne 0) {
+            throw ($cleanupErrors -join " | ")
+          }
+
+      - name: Confirm pillow-heif was not installed
+        shell: pwsh
+        run: |
+          $installed = & "$env:RUNTIME_PYTHON" -m pip show pillow-heif 2>$null
+          if ($LASTEXITCODE -eq 0 -or $installed) {
+            throw "pillow-heif must not be installed in the Store build environment."
+          }
+          exit 0
+
+      - name: Reverify the immutable Python runtime
+        shell: pwsh
+        run: |
+          py.exe -3 tools/prepare_windows_python_runtime.py `
+            --output .python-runtime `
+            --cache .release-cache/python `
+            --verify-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "The fixed Python runtime changed during Store validation."
+          }
+
+      - name: Preserve the exact Store wheelhouse
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          $archive = "artifacts/EasySort-Store-profile-Windows-x64-wheelhouse.zip"
+          Compress-Archive -Path ".windows-store-wheelhouse/*" -DestinationPath $archive
+          $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  EasySort-Store-profile-Windows-x64-wheelhouse.zip" |
+            Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
+          Copy-Item -LiteralPath ".release-cache/python/python-3.14.10-amd64.zip" `
+            -Destination "artifacts/python-3.14.10-amd64.zip"
+          Copy-Item -LiteralPath ".release-cache/python/windows-3.14.10.json" `
+            -Destination "artifacts/windows-3.14.10.json"
+          Copy-Item -LiteralPath `
+            ".release-cache/vclibs/Microsoft.VCLibs.x64.14.00.Desktop.appx" `
+            -Destination `
+              "artifacts/Microsoft.VCLibs.x64.14.00.Desktop.appx"
+          $runtimeHash = (Get-FileHash -LiteralPath "artifacts/python-3.14.10-amd64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$runtimeHash  python-3.14.10-amd64.zip" |
+            Set-Content -LiteralPath "artifacts/python-3.14.10-amd64.zip.sha256" -Encoding ascii
+
+      - name: Upload the Store wheelhouse evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EasySort-Store-profile-Windows-x64-wheelhouse
+          path: |
+            artifacts/EasySort-Store-profile-Windows-x64-wheelhouse.zip
+            artifacts/EasySort-Store-profile-Windows-x64-wheelhouse.zip.sha256
+            artifacts/python-3.14.10-amd64.zip
+            artifacts/python-3.14.10-amd64.zip.sha256
+            artifacts/windows-3.14.10.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Upload the development installed-smoke evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EasySort-Store-development-installed-smoke-evidence
+          path: |
+            artifacts/EasySort-Store-development-unsigned.msix
+            artifacts/EasySort-Store-development-unsigned.msix.sha256
+            artifacts/EasySort-Store-development-unsigned.msix.roundtrip.json
+            artifacts/EasySort-Store-development-installed-smoke.msix
+            artifacts/EasySort-Store-development-installed-smoke.msix.sha256
+            artifacts/INSTALLED-MSIX-VCLIBS-SMOKE.json
+            artifacts/installed-msix-vclibs-smoke.log
+            artifacts/vclibs-installed-source-resolution/manifest.json
+            artifacts/vclibs-installed-source-resolution/vclibs-installed-smoke/INSTALLED-MSIX-VCLIBS-SMOKE.json
+            artifacts/vclibs-installed-source-resolution/vclibs-installed-smoke/installed-msix-vclibs-smoke.log
+            artifacts/Microsoft.VCLibs.x64.14.00.Desktop.appx
+            artifacts/store-source-copy-disk-budget.json
+            artifacts/store-msix-roundtrip-disk-budget.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      - name: Remove uploaded development MSIX copies
+        shell: pwsh
+        run: |
+          $uploadedPackages = @(
+            "artifacts/EasySort-Store-development-unsigned.msix",
+            "artifacts/EasySort-Store-development-installed-smoke.msix"
+          )
+          foreach ($path in $uploadedPackages) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Uploaded development package is unexpectedly missing: $path"
+            }
+            Remove-Item -LiteralPath $path -Force
+            if (Test-Path -LiteralPath $path) {
+              throw "Uploaded development package could not be removed: $path"
+            }
+          }
+
+      - name: Upload the complete development candidate for protected review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EasySort-Store-development-candidate-do-not-submit
+          path: |
+            dist/EasySort
+            artifacts/Microsoft.VCLibs.x64.14.00.Desktop.appx
+            artifacts/store-source-copy-disk-budget.json
+            artifacts/store-msix-roundtrip-disk-budget.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      # The candidate uses placeholder identity/assets and remains explicitly
+      # Public-Release-Ready: false. Its second MSIX is signed only with an
+      # ephemeral, non-exportable development certificate so Windows can
+      # install it for this smoke test. This workflow never uses the official
+      # publisher key, timestamps, submits, or publishes either package.
