@@ -17,20 +17,20 @@ returns success after generating a report, including one with blocked gates.
 Use it only for diagnostics. Add `--output artifacts/release-readiness.json`
 to save the same report.
 
-The protected signing workflow uses a different, deliberately narrow exit
-mode:
+The [manual signing runbook](MANUAL_SIGNING_RUNBOOK.md) uses a narrower
+exit mode after external approval.
 
 ```powershell
 python tools/release_readiness.py --require-automated `
+  --bundle build/protected-candidate/dist/EasySort `
+  --signing-manifest artifacts/SIGNING-MANIFEST.json `
   --output artifacts/release-readiness.json
 ```
 
 `--require-automated` returns success only when every automated gate passes.
 It does **not** alter the report: `ready_for_public_store_release` remains
 `false`, every human gate remains `manual_required`, and
-`manual_approval_required` remains `true`. The option is therefore suitable
-for a protected post-signing CI check after an external approval boundary; it
-is not a local command for approving publication. It is mutually exclusive
+`manual_approval_required` remains `true`. The option is mutually exclusive
 with `--report-only`.
 
 ## Diagnosing a checkout before the Windows build
@@ -110,12 +110,14 @@ input (allowing only the canonical `AppxSignature.p7x` and
 both files' hashes and sizes), and structurally verifies that SignTool changed
 `[Content_Types].xml` only by adding those two files' exact expected
 `Override` elements. Every other member, including `AppxBlockMap.xml`, remains
-byte-identical. It then reruns the installed App Certification Kit into a
-temporary report. Missing SDK tools or a non-Windows
-environment therefore leave this gate blocked rather than treating a copied
-sidecar as proof.
+byte-identical. By default it also reruns the installed App Certification
+Kit into a temporary report. With `--signing-manifest`, it keeps the live
+SignTool check and verifies the returned Windows 11 WACK XML PASS, package
+and report records against the signed MSIX and approved manifest without
+rerunning WACK on the signing instance. Akio runs WACK on his Windows 11
+PC. Windows Server 2022 results do not qualify.
 
-The protected workflow additionally installs the exact self-signed test copy.
+The manual runbook additionally installs the exact self-signed test copy.
 It reuses exactly one compatible Microsoft Store-signed, non-development x64
 VCLibs runtime at or above the pinned 14.0.33321.0 minimum, or installs the
 fixed reference Appx only when no x64 package with that name is registered. An
@@ -125,13 +127,13 @@ Appx registrations, hashes the installed Worker, runs `EasySortWorker.exe`
 through `Invoke-CommandInDesktopPackage` with
 `--numpy-vclibs-smoke-test --require-store-framework`, records the loaded
 framework runtime's exact path, SHA-256, and size in
-`SIGNED-MSIX-INSTALLED-VCLIBS-SMOKE.json`, and removes both the app and any
-reference framework registration it added; it never removes or downgrades a
+`SIGNED-MSIX-INSTALLED-VCLIBS-SMOKE.json`. The operator removes only the app
+and any reference framework registration added by this run, preserving a
 compatible pre-existing runtime. The readiness checker reconstructs this
 evidence and live-verifies the signed bytes again. Replaying the retained JSON
 and log later proves their byte-level consistency, not the historical Windows
-installation by itself; that execution fact depends on the trusted protected
-workflow run in which the tool owned the query and launch. This technical test
+installation by itself. In split mode the tool binds the query and launch to
+the approved public revision and manual execution ID. This technical test
 does not replace the manual clean-machine Ollama and runtime-network
 observation.
 
@@ -146,14 +148,9 @@ public-URL, listing, market, pricing, and submission decisions as
 attestation file that changes them to `passed`. A locally edited JSON report is
 therefore not authorization to publish.
 
-After the publisher completes those activities, the protected official
-release workflow at `.github/workflows/protected-store-release.yml` can run
-behind the separately configured `microsoft-store-production` GitHub
-Environment. The Environment, protected Windows runner, final artwork, and
-test-certificate custody are external controls; this repository cannot create or
-self-approve them. The workflow builds, signs, reruns WACK, and requires all
-automated evidence, but deliberately does not submit or publish the package.
-`ready_for_public_store_release` therefore remains `false` in its retained
-report. The exact unsigned MSIX still requires explicit publisher authorization
+Do not dispatch `.github/workflows/protected-store-release.yml`. Follow the
+[manual signing runbook](MANUAL_SIGNING_RUNBOOK.md) on an isolated instance.
+Akio approves the exact public SHA and pre-signing manifest hash before signing.
+The exact unsigned MSIX still requires separate publisher authorization
 before Partner Center submission; the self-signed copy and its evidence are
 retained only for WACK and installation validation.

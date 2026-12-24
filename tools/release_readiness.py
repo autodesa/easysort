@@ -26,6 +26,7 @@ try:
     from tools import ffmpeg_relink
     from tools import run_wack
     from tools import sign_msix
+    from tools import signing_manifest as manifest_tool
     from tools import store_signed_install_smoke
     from tools import verify_store_profile
 except ImportError:  # Direct execution as ``python tools/release_readiness.py``.
@@ -33,6 +34,7 @@ except ImportError:  # Direct execution as ``python tools/release_readiness.py``
     import ffmpeg_relink  # type: ignore[no-redef]
     import run_wack  # type: ignore[no-redef]
     import sign_msix  # type: ignore[no-redef]
+    import signing_manifest as manifest_tool  # type: ignore[no-redef]
     import store_signed_install_smoke  # type: ignore[no-redef]
     import verify_store_profile  # type: ignore[no-redef]
 
@@ -62,6 +64,23 @@ REPOSITORY_DOCUMENTS = (
     Path('docs/NUMPY_WINDOWS_TOOLCHAIN.md'),
     Path('packaging/msix/README.md'),
     Path('packaging/msix/VALIDATION.md'),
+)
+
+# The automated gates required for a complete schema 1 report. The manifest
+# validator consumes this list, and a test checks it against evaluate().
+AUTOMATED_GATE_IDS = (
+    'required_documents',
+    'third_party_compliance_bundle',
+    'build_info',
+    'local_only_first_party_network',
+    'third_party_sources',
+    'windows_binary_inventory',
+    'spdx_sbom',
+    'store_codec_profile',
+    'ffmpeg_relink_windows_smoke',
+    'msix_strict_roundtrip',
+    'signed_msix_wack',
+    'signed_msix_installed_vclibs_smoke',
 )
 
 MANUAL_GATES = (
@@ -446,7 +465,8 @@ def check_signed_wack(
         wack_evidence: Path, *, project_root: Path = PROJECT_ROOT,
         trusted_source_manifest: Path = DEFAULT_SOURCE_MANIFEST,
         signtool_path: Path | None = None,
-        appcert_path: Path | None = None) -> tuple[str, dict[str, object]]:
+        appcert_path: Path | None = None,
+        signing_manifest: Path | None = None) -> tuple[str, dict[str, object]]:
     _roundtrip_message, roundtrip = check_roundtrip(
         roundtrip_evidence, project_root, trusted_source_manifest)
     signing = _read_json(signing_evidence, 'MSIX signing evidence')
@@ -518,6 +538,51 @@ def check_signed_wack(
     if signing.get('signed_derivation') != derivation:
         raise ReadinessError(
             'Signing evidence derivation does not match the package contents.')
+
+    if signing_manifest is None:
+        wack_details = _check_live_wack(
+            package, signed_digest, wack_report, wack_evidence, appcert_path)
+        message = (
+            'The roundtripped unsigned package, signing output, Appx signature, '
+            'live SignTool verification, archived WACK evidence, and a fresh WACK '
+            'PASS form one package- and hash-bound chain.')
+    else:
+        try:
+            manifest = manifest_tool.load_manifest(
+                signing_manifest, require_approval=True)
+            manifest_tool.verify_wack(
+                manifest, signed_msix=package, wack_report=wack_report,
+                wack_evidence=wack_evidence)
+        except manifest_tool.SigningManifestError as exc:
+            raise ReadinessError(
+                f'Returned WACK evidence verification failed: {exc}') from exc
+        if (manifest['unsigned_msix'] != unsigned_record
+                or manifest['signed_msix'] != signed_record):
+            raise ReadinessError(
+                'Signing manifest packages differ from the verified MSIX chain.')
+        wack_details = {
+            'execution_id': manifest['execution']['execution_id'],
+            'approved_manifest_sha256':
+                manifest['approval']['approved_manifest_sha256'],
+        }
+        message = (
+            'The returned WACK PASS matches the approved manual execution, '
+            'strict unsigned MSIX and live SignTool-verified test copy.')
+    return message, {
+        'signed_msix_sha256': signed_digest,
+        'certificate_thumbprint': certificate_thumbprint,
+        'signing_evidence_sha256': sha256_file(signing_evidence),
+        'wack_report_sha256': sha256_file(wack_report),
+        'wack_evidence_sha256': sha256_file(wack_evidence),
+        'signtool': str(signtool),
+        **wack_details,
+    }
+
+
+def _check_live_wack(
+        package: Path, signed_digest: str, wack_report: Path,
+        wack_evidence: Path, appcert_path: Path | None) -> dict[str, object]:
+    """Check the archived evidence and require a fresh local WACK run."""
     report = _require_regular(wack_report, 'WACK XML report')
     if not run_wack.report_passed(wack_report):
         raise ReadinessError('Windows App Certification Kit did not report PASS.')
@@ -550,21 +615,10 @@ def check_signed_wack(
         raise ReadinessError(
             f'Live Windows App Certification Kit verification failed: {exc}') \
             from exc
-    return (
-        'The roundtripped unsigned package, signing output, Appx signature, '
-        'live SignTool verification, archived WACK evidence, and a fresh WACK '
-        'PASS form one package- and hash-bound chain.',
-        {
-            'signed_msix_sha256': signed_digest,
-            'certificate_thumbprint': certificate_thumbprint,
-            'signing_evidence_sha256': sha256_file(signing_evidence),
-            'wack_report_sha256': sha256_file(wack_report),
-            'wack_evidence_sha256': sha256_file(wack_evidence),
-            'live_wack_report_sha256': live_wack_hash,
-            'signtool': str(signtool),
-            'appcert': str(appcert),
-        },
-    )
+    return {
+        'live_wack_report_sha256': live_wack_hash,
+        'appcert': str(appcert),
+    }
 
 
 def check_signed_install_smoke(
@@ -572,7 +626,8 @@ def check_signed_install_smoke(
         roundtrip_evidence: Path, signing_evidence: Path,
         signed_msix: Path, *, project_root: Path = PROJECT_ROOT,
         trusted_source_manifest: Path = DEFAULT_SOURCE_MANIFEST,
-        signtool_path: Path | None = None) -> tuple[str, dict[str, object]]:
+        signtool_path: Path | None = None,
+        signing_manifest: Path | None = None) -> tuple[str, dict[str, object]]:
     """Verify installed evidence for the exact self-signed test copy."""
     roundtrip = _read_json(roundtrip_evidence, 'MSIX roundtrip evidence')
     unsigned_name = roundtrip.get('msix')
@@ -606,9 +661,16 @@ def check_signed_install_smoke(
             framework_package_full_name=framework_package_full_name,
             smoke_log=smoke_log,
             signtool=signtool_path,
+            signing_manifest=signing_manifest,
             project_root=project_root,
             trusted_source_manifest=trusted_source_manifest)
+        if signing_manifest is not None:
+            manifest = manifest_tool.load_manifest(
+                signing_manifest, require_approval=True)
+            if 'installed_smoke' in manifest:
+                manifest_tool.verify_smoke(manifest, evidence_path)
     except (
+            manifest_tool.SigningManifestError,
             store_signed_install_smoke.SignedInstallSmokeError,
             store_signed_install_smoke.installed.InstalledSmokeError) as exc:
         raise ReadinessError(
@@ -633,6 +695,7 @@ def check_signed_install_smoke(
 def evaluate(args) -> dict:
     bundle = args.bundle.resolve()
     project_root = args.project_root.resolve()
+    signing_manifest = getattr(args, 'signing_manifest', None)
     automated = [
         _run_gate(
             'required_documents',
@@ -676,6 +739,7 @@ def evaluate(args) -> dict:
                 args.signing_evidence.resolve(),
                 args.signed_msix.resolve(), args.wack_report.resolve(),
                 args.wack_evidence.resolve(),
+                signing_manifest=signing_manifest,
                 project_root=project_root,
                 trusted_source_manifest=args.trusted_source_manifest.resolve(),
                 signtool_path=(
@@ -691,6 +755,7 @@ def evaluate(args) -> dict:
                 args.msix_roundtrip.resolve(),
                 args.signing_evidence.resolve(),
                 args.signed_msix.resolve(),
+                signing_manifest=signing_manifest,
                 project_root=project_root,
                 trusted_source_manifest=
                     args.trusted_source_manifest.resolve(),
@@ -791,6 +856,11 @@ def parse_args(argv: list[str] | None = None):
         '--signing-evidence', type=Path,
         default=(PROJECT_ROOT / 'artifacts'
                  / 'EasySort-signed.msix.signing.json'))
+    parser.add_argument(
+        '--signing-manifest', type=Path,
+        help=('Use the approved manual execution manifest for installed '
+              'smoke and returned Windows 11 WACK evidence. SignTool '
+              'verification still runs locally.'))
     parser.add_argument(
         '--wack-report', type=Path,
         default=PROJECT_ROOT / 'artifacts' / 'wack-report.xml')

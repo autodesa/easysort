@@ -6,11 +6,13 @@ import json
 import tempfile
 import unittest
 import zipfile
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from tools import release_readiness
+from tools import signing_manifest
 
 
 def build_args(root: Path) -> SimpleNamespace:
@@ -82,11 +84,20 @@ class AggregateTests(unittest.TestCase):
                         return_value=success),
                     mock.patch.object(
                         release_readiness, 'check_signed_wack',
-                        return_value=success),
+                        return_value=success) as wack,
                     mock.patch.object(
                         release_readiness, 'check_signed_install_smoke',
-                        return_value=success)):
+                        return_value=success) as smoke):
                 report = release_readiness.evaluate(args)
+                self.assertIsNone(wack.call_args.kwargs['signing_manifest'])
+                self.assertIsNone(smoke.call_args.kwargs['signing_manifest'])
+                manifest = args.project_root / 'SIGNING-MANIFEST.json'
+                split = release_readiness.parse_args([
+                    '--signing-manifest', str(manifest), '--require-automated'])
+                self.assertEqual(release_readiness.evaluate(split), report)
+                for check in (wack, smoke):
+                    self.assertEqual(
+                        check.call_args.kwargs['signing_manifest'], manifest)
 
             self.assertTrue(report['automated_ready'])
             self.assertFalse(report['ready_for_public_store_release'])
@@ -450,7 +461,8 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(release_readiness.ReadinessError):
                 release_readiness.check_roundtrip(evidence_path)
 
-    def test_signed_package_and_explicit_wack_pass_are_required(self):
+    @contextmanager
+    def _signed_wack_inputs(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             unsigned = root / 'EasySort-unsigned.msix'
@@ -557,6 +569,13 @@ class EvidenceTests(unittest.TestCase):
                 'manifest_sha256': 'b' * 64,
                 'build_info_sha256': 'c' * 64,
             })
+            paths = (roundtrip, signing, package, report, wack)
+            yield paths, roundtrip_result, derivation
+
+    def test_signed_package_and_explicit_wack_pass_are_required(self):
+        with self._signed_wack_inputs() as (paths, roundtrip_result, derivation):
+            roundtrip, signing, package, report, wack = paths
+            root = package.parent
 
             def fake_live_wack(_package, live_report, _appcert):
                 live_report.write_text(
@@ -586,6 +605,8 @@ class EvidenceTests(unittest.TestCase):
                     roundtrip, signing, package, report, wack)
             self.assertIn('hash-bound chain', message)
             self.assertEqual(len(details['signed_msix_sha256']), 64)
+            self.assertIn('live_wack_report_sha256', details)
+            self.assertNotIn('execution_id', details)
             live_signature.assert_called_once_with(
                 package, root / 'SignTool.exe')
             live_wack.assert_called_once()
@@ -665,6 +686,120 @@ class EvidenceTests(unittest.TestCase):
                     self.assertRaises(release_readiness.ReadinessError)):
                 release_readiness.check_signed_wack(
                     roundtrip, signing, package, report, wack)
+
+    @contextmanager
+    def _split_wack(self):
+        with self._signed_wack_inputs() as (paths, roundtrip_result, derivation):
+            _, _, package, report, wack = paths
+            root = package.parent
+            source = root / 'source.zip'
+            with zipfile.ZipFile(source, 'w') as archive:
+                archive.writestr('example.py', b'pass')
+            manifest = root / 'SIGNING-MANIFEST.json'
+            commit = 'a' * 40
+            pre = signing_manifest.create_manifest(
+                manifest, repository='autodesa/easysort', commit=commit,
+                source_zip=source, operator='Akio',
+                unsigned_msix=root / roundtrip_result[1]['msix'])
+            signing_manifest.record_approval(
+                manifest, approved_public_commit=commit,
+                approved_manifest_sha256=signing_manifest.pre_signing_sha256(pre))
+            signing_manifest.record_wack(
+                manifest, signed_msix=package, wack_report=report,
+                wack_evidence=wack)
+            with (
+                    mock.patch.object(
+                        release_readiness, 'check_roundtrip',
+                        return_value=roundtrip_result),
+                    mock.patch.object(
+                        release_readiness.sign_msix, 'verify_signed_derivation',
+                        return_value=derivation),
+                    mock.patch.object(
+                        release_readiness.sign_msix, 'find_signtool',
+                        return_value=root / 'SignTool.exe'),
+                    mock.patch.object(
+                        release_readiness.sign_msix,
+                        'verify_package_signature') as live_signature,
+                    mock.patch.object(
+                        release_readiness.run_wack, 'find_appcert') as locate,
+                    mock.patch.object(
+                        release_readiness.run_wack, 'run_wack') as live_wack):
+                yield paths, manifest, live_signature
+                locate.assert_not_called()
+                live_wack.assert_not_called()
+
+    def test_split_wack_uses_returned_evidence_and_live_signature(self):
+        with self._split_wack() as (paths, manifest, live_signature):
+            _, _, package, report, _ = paths
+            message, details = release_readiness.check_signed_wack(
+                *paths, signing_manifest=manifest)
+            live_signature.assert_called_once_with(
+                package, package.parent / 'SignTool.exe')
+            self.assertIn('returned WACK PASS', message)
+            self.assertNotIn('live_wack_report_sha256', details)
+            self.assertNotIn('appcert', details)
+            self.assertEqual(
+                details['wack_report_sha256'], release_readiness.sha256_file(report))
+            recorded = json.loads(manifest.read_text(encoding='utf-8'))
+            self.assertEqual(
+                details['execution_id'], recorded['execution']['execution_id'])
+            live_signature.side_effect = release_readiness.sign_msix.SigningError(
+                'forged signature')
+            with self.assertRaisesRegex(
+                    release_readiness.ReadinessError, 'Live signed-package'):
+                release_readiness.check_signed_wack(
+                    *paths, signing_manifest=manifest)
+
+    def test_split_wack_rejects_tampered_or_missing_report(self):
+        with self._split_wack() as (paths, manifest, _):
+            report = paths[3]
+            report.write_text('<REPORT OVERALL_RESULT="PASS"/>', encoding='utf-8')
+            with self.assertRaises(release_readiness.ReadinessError):
+                release_readiness.check_signed_wack(
+                    *paths, signing_manifest=manifest)
+            report.unlink()
+            with self.assertRaises(release_readiness.ReadinessError):
+                release_readiness.check_signed_wack(
+                    *paths, signing_manifest=manifest)
+
+    def test_split_wack_rejects_fail_even_when_all_report_hashes_agree(self):
+        with self._split_wack() as (paths, manifest, _):
+            _, _, _, report, wack = paths
+            report.write_bytes(report.read_bytes().replace(b'PASS', b'FAIL'))
+            digest = release_readiness.sha256_file(report)
+            for path, section, field in (
+                    (wack, 'report', 'sha256'),
+                    (manifest, 'wack', 'report_sha256')):
+                value = json.loads(path.read_text(encoding='utf-8'))
+                value[section][field] = digest
+                path.write_text(json.dumps(value), encoding='utf-8')
+            with self.assertRaises(release_readiness.ReadinessError):
+                release_readiness.check_signed_wack(
+                    *paths, signing_manifest=manifest)
+
+    def test_split_wack_rejects_evidence_or_manifest_disagreement(self):
+        with self._split_wack() as (paths, manifest, _):
+            wack = paths[4]
+            for path, section, field, mismatch in (
+                    (wack, 'package', 'sha256', '0' * 64),
+                    (wack, 'package', 'name', 'other.msix'),
+                    (wack, 'package', 'size', 1),
+                    (wack, 'report', 'sha256', '0' * 64),
+                    (wack, 'report', 'name', 'other.xml'),
+                    (wack, 'report', 'size', 1),
+                    (manifest, 'execution', 'operator', 'different'),
+                    (manifest, 'signed_msix', 'sha256', '0' * 64),
+                    (manifest, 'wack', 'report_sha256', '0' * 64),
+                    (manifest, 'wack', 'result', 'fail')):
+                with self.subTest(path=path.name, section=section, field=field):
+                    original = path.read_bytes()
+                    value = json.loads(original)
+                    value[section][field] = mismatch
+                    path.write_text(json.dumps(value), encoding='utf-8')
+                    with self.assertRaises(release_readiness.ReadinessError):
+                        release_readiness.check_signed_wack(
+                            *paths, signing_manifest=manifest)
+                    path.write_bytes(original)
 
     def test_signed_wack_chain_rejects_a_different_package(self):
         with tempfile.TemporaryDirectory() as temporary:

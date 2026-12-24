@@ -38,8 +38,9 @@ EasySortを有料でMicrosoft Storeだけから配布する場合、最も固定
    使う。公開版の署名はStoreに任せる。
 4. ソースは無料の公開GitHubリポジトリ、固定リリース資料はGitHub Releases、
    Privacy・EULA・SupportはGitHub Pagesへ置く。
-5. 保護ビルドの最終Windows jobは、新しいPCを買わず、既存PCをself-hosted runner
-   として必要な時だけ使用する。前段の検証jobはGitHub-hosted runnerを使用する。
+5. 前段の検証にはGitHub-hosted runnerを使う。最終ビルドと試験署名は隔離したOCIの
+   Windows Server 2022インスタンスで手動実行し、EasySort独自の必須チェックである
+   WACKはAkio本人が手元のWindows 11 PCで行う。
 6. 販売開始時はMicrosoftの決済を使い、独自決済システムを作らない。
 7. HEIC/HEIFをStore版へ戻さず、販売地域を最初は必要最小限に絞る。
 
@@ -79,7 +80,7 @@ tax profile**で支払先口座と税務profileも作成・検証します。銀
 | EULA・Privacy・Support | 公開repoのGitHub Pages | 無料 | 独自ドメインは公開初期には不要 |
 | 非公開問い合わせ | 専用の無料メール | 無料 | 個人情報を公開Issueへ投稿させない |
 | 前段の検証CI | public repoの標準GitHub-hosted runner | 現行の公開repo標準利用は無料。privateは分数・保存量に注意 | 履歴監査後にpublic化して実行 |
-| 最終保護CI | 既存PCのself-hosted runner | computeは無料。電気・artifact保存費は別 | 新しいクラウドrunnerやPCを買わない |
+| 最終工程（手動） | 隔離したOCIの一時Windowsインスタンスと既存のWindows 11 PC | OCIの稼働時間・ストレージ・転送費などを確認 | 検証後は一時インスタンスを廃棄 |
 | Store提出ファイル | roundtrip検証済み未署名MSIX | 無料 | 自己署名した試験コピーは提出しない |
 | 提出前署名 | 自己署名テスト証明書 | 無料。一般利用者向け配布には不適切 | Store専用ならCA証明書を買わない |
 | Store公開版の署名 | Microsoft Storeによる署名 | 無料 | 直接配布するときだけ有料署名を検討 |
@@ -89,17 +90,14 @@ tax profile**で支払先口座と税務profileも作成・検証します。銀
 | 法務確認 | 論点を絞った固定料金相談 | 金額は専門家と地域による | 自動テストやAIだけで最終承認しない |
 
 既存PC、既存の事業用ドメインとメールを使い、GitHubの無料条件・含有枠を超えない
-場合、Store登録、GitHub公開基盤、標準のpublic-repo CI、self-hosted compute、
-Store署名について追加の固定費を0円にできます。ただし、保護workflowのうち
-FFmpeg、PDFium、Store候補の前段jobはGitHub-hosted Ubuntu/Windows runnerで、
-self-hostedなのは最後の保護Windows jobだけです。privateのまま実行するとActions
-minutesを消費する可能性があります。前段job間の証跡はrun IDと試行番号で区別した
-Actions cacheで受け渡し、候補検証workflowでは一時的なdraft Releaseに書き出します。
-最終保護jobの出力には引き続きActions artifactを使用するため、保存量・保存期間に
-よっては料金が発生する可能性があります。
+場合、Store登録、GitHub公開基盤、標準のpublic-repo CI、Store署名について追加の
+固定費を0円にできます。OCIの利用料は別途見積もります。FFmpeg、PDFium、Store候補の
+前段jobはGitHub-hosted Ubuntu/Windows runnerで実行します。privateのまま実行すると
+Actions minutesを消費する可能性があります。前段job間の証跡はrun IDと試行番号で
+区別したActions cacheで受け渡し、候補検証workflowで一時的なdraft Releaseに
+書き出します。手動の最終工程の証跡は非公開のリリース記録に保管します。
 [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
-で使用量を確認し、不要な一時artifactは証跡をReleaseと手元へ保存した後、保存期間を
-必要最小限にします。電気代、事業確認、税務、専門家確認の費用も別です。
+で使用量を確認します。電気代、事業確認、税務、専門家確認の費用も別です。
 
 ### 決済の選択肢
 
@@ -122,8 +120,9 @@ Actions cacheで受け渡し、候補検証workflowでは一時的なdraft Relea
 
 | 担当 | 内容 |
 |---|---|
-| GitHub Actions | 依存関係、FFmpeg、PDFium、SBOM、MSIX、提出前署名、WACK、インストール実行、ハッシュ証跡 |
-| 公開者 | Company登録、公開URL、最終画像、保護workflow承認、価格・地域、Store提出 |
+| GitHub Actions | 依存関係、FFmpeg、PDFium、SBOM、開発用MSIXとその動作検証、同一runの証跡 |
+| 手動実行の担当者 | OCI上での最終パッケージ作成、承認後の試験署名、インストール検証、証跡の照合・保管、後片付け |
+| 公開者（Akio） | Company登録、公開URL、最終画像、署名前の外部承認、Windows 11でのWACK、価格・地域、別途のStore提出承認 |
 | 法律・税務の専門家 | EULAとGPL、PDFium資料、codec特許、Privacy、消費者法、税の最終判断 |
 
 自動テストの成功は、Storeへの提出、法的適合、特許許諾、または税務上の判断を
@@ -190,7 +189,7 @@ PDFium、FFmpeg、wheelhouseなど論理的な単位で分割し、全ファイ�
 
 ### 初心者向けの公開手順
 
-次の操作は、2節のworkflowで正確なリリース資料を生成・検証した後に行います。
+次の操作は、2節の手順で正確なリリース資料を生成・検証した後に行います。
 
 1. mainへ対象コミットをマージし、提出バージョンと同じタグを作る。
 2. `git archive`で作られ、パッケージ内の`BUILD-INFO.txt`と結び付く正確な
@@ -214,8 +213,7 @@ GitHub Actions artifactは既定の保存期間があり、privateリポジト�
 
 このリポジトリでは`tools/build_compliance.py`、`tools/build_spdx_sbom.py`、
 `tools/prepare_third_party_sources.py`、`tools/prepare_pydantic_cargo_sources.py`が
-資料を生成・検証します。通常は個別実行せず、後述の公式workflowにまとめて
-実行させます。
+資料を生成・検証します。後述の候補検証workflowと手動の最終工程に従います。
 
 ### 最終チェック
 
@@ -267,27 +265,27 @@ GitコミットIDを使用します。
 - `EasySort-Store-Wheelhouse-<commit>.zip`
 - `EASYSORT-SPDX-SBOM.spdx.json`
 - `SHA256SUMS.txt`
-- 各ツールが生成したマニフェストとhandoff JSON
+- 公開用のソース・依存関係のマニフェストとhandoff JSON
 
 手元の外付けドライブなどにも同じファイルを1部保存します。クラウドバックアップを
 追加契約する必要はありませんが、GitHub上のコピーだけを唯一の保存先にはしません。
 
 ### 実行順
 
-2つのworkflowは、作成したリリースタグと**同じコミット**から実行します。ブラウザ
-では**Actions → 対象workflow → Run workflow**を開き、**Use workflow from**で
+前段の候補検証workflowは、公開リポジトリのリリースタグと**同じコミット**から
+実行します。ブラウザでは**Actions → Prepare Store automated review candidate →
+Run workflow**を開き、**Use workflow from**で
 リリース用refを選びます。Web画面でタグを選べない場合は、タグのコミットだけを指す
 保護された一時リリースbranchを選ぶか、GitHub CLIで次のようにタグを明示します。
 
 ```powershell
 gh workflow run prepare-store-review-candidate.yml --ref v1.0.0
-gh workflow run protected-store-release.yml --ref v1.0.0
 ```
 
-`v1.0.0`は実際のタグへ置き換え、2本目では表示される必須inputへPartner Centerの
-正確な値を入力します。実行後、run画面とhandoff JSONに記録された`GITHUB_SHA`が、
-タグの40文字コミットIDと一致することを確認します。既定branchに新しいcommitが
-あるという理由だけで、そちらの成果物を混ぜません。
+`v1.0.0`は実際のタグへ置き換えます。run画面、handoff JSON、候補の
+`BUILD-INFO.txt`の`Source-Commit`がすべて公開タグの40文字のコミットIDと一致し、
+`Source-Repository`がその公開リポジトリを指すことを確認します。別のリポジトリや
+コミットの成果物は混ぜません。
 
 1. 前回の候補検証のexport jobが完了し、対応する`easysort-run-*` cacheが
    API一覧から消えたことを確認してから、
@@ -298,15 +296,16 @@ gh workflow run protected-store-release.yml --ref v1.0.0
    に従い、`store-evidence-run-<run_id>-<run_attempt>`の全assetを取得する。
    `SHA256SUMS.txt`と手元の証跡を検証し、一時draftを削除してcacheの残存を確認する。
    このdraftは公開しない。
-3. URL、Company情報、最終画像、自己署名テスト証明書を準備する。
-4. `.github/workflows/protected-store-release.yml`を、保護Environmentの承認付きで
-   実行する。
-5. `EasySort-protected-store-submission-and-test-evidence-manual-submission-required`と
-   `release-readiness.json`を保存する。このartifact内の提出用
-   `EasySort-unsigned.msix`と、試験専用`EasySort-signed.msix`を区別し、それぞれの
-   SHA-256を記録する。
-6. 一時的なActions artifactから、公開が必要な資料だけを同じバージョンの
-   GitHub Releaseへ移し、再度SHA-256を検証する。
+3. URL、Company情報、Partner Centerの割り当て値、最終画像を準備する。
+4. [手動署名手順書](docs/MANUAL_SIGNING_RUNBOOK.md)に従い、同一run・同一試行の
+   候補とwheelhouseを隔離したOCIのWindowsインスタンスで検証する。公開コミットと
+   署名前のマニフェストのハッシュについてAkioの外部承認を得て記録した後に限り、
+   テスト証明書を作成する。WACKはAkio本人がWindows 11 PCで実行する。
+5. `SIGNING-MANIFEST.json`、`release-readiness.json`、検証証跡を非公開で保存する。
+   提出候補の`EasySort-unsigned.msix`と試験専用の`EasySort-signed.msix`を区別し、
+   それぞれのSHA-256を記録する。
+6. 公開が必要な資料だけを同じバージョンのGitHub Releaseへ移し、再度SHA-256を
+   検証する。
 
 development candidateは、プレースホルダーIDや画像を含む検証用です。名前に
 `do-not-submit`が付く成果物をPartner Centerへ提出しないでください。
@@ -507,69 +506,62 @@ CA発行のコード署名証明書や、その秘密鍵を含む`.pfx`、USBト
 [Azure Artifact Signing](https://azure.microsoft.com/en-us/pricing/details/artifact-signing/)
 を確認します。Storeだけで販売する現在は契約しません。
 
-### 無料の提出前テスト証明書
+### 隔離したWindowsインスタンスでの手動署名とWindows 11でのWACK
 
-このリポジトリの保護workflowは、WACKと実インストール確認のため、提出用の未署名
-MSIXから派生したコピーへ一度署名します。論理payloadは同じですが、署名によって
-`AppxSignature.p7x`、Code Integrity catalog、`[Content_Types].xml`の署名用override
-など検証対象のmetadataが追加されます。この署名は**提出前検証専用**で、Storeの
-最終署名ではありません。自己署名版をPartner Centerへ提出したり、GitHub Releases
-やWebサイトから一般利用者向けに配布したりしないでください。
+最終工程は[手動署名手順書](docs/MANUAL_SIGNING_RUNBOOK.md)に従います。
+`.github/workflows/protected-store-release.yml`は参照専用で、**実行禁止**です。
+GitHub runnerはどこにも登録せず、GitHub Environmentも作成しません。公開リポジトリを
+ソースの正本とし、署名環境はGitHub Actionsから切り離します。
 
-証明書のSubjectは、Partner Centerが割り当てた`Publisher`と一字一句一致させます。
-値が確定する前に仮のPublisherで提出前テスト証明書を作らないでください。専用runnerの
-PowerShellで、次の形で作成できます。`CN=...`は実際の値へ置き換えます。
+Microsoftの[Validate your app package locally](https://learn.microsoft.com/en-us/windows/msix/package/packaging-uwp-apps#validate-your-app-package-locally)
+によると、Windows App Certification Kit（WACK）は非推奨で、保守も終了しています。
+Microsoftは提出前のローカル検証を任意とし、Partner Centerへの提出時に正式な認定を
+行います。Windows 11とアクティブな管理者セッションはWACKを実行する場合の環境要件で、
+Storeへの提出自体の前提条件ではありません。
 
-```powershell
-$publisher = "CN=Partner Centerから取得した正確なPublisher"
-$cert = New-SelfSignedCertificate `
-  -Type Custom `
-  -Subject $publisher `
-  -KeyUsage DigitalSignature `
-  -KeyExportPolicy NonExportable `
-  -CertStoreLocation "Cert:\CurrentUser\My" `
-  -TextExtension @(
-    "2.5.29.37={text}1.3.6.1.5.5.7.3.3",
-    "2.5.29.19={text}") `
-  -FriendlyName "EasySort Store pre-submission test"
-$cert.Thumbprint
-```
+**EasySortでは引き続きWACKのPASSを必須とします。** このゲートの削除・省略や
+結果の偽装は禁止です。ビルド・署名にはOCIのWindows Server 2022インスタンスを使い、
+WACKには事前承認済みのAkio所有のWindows 11 PCを使います。WACKのためにOCIの
+インスタンスを再構築・置換したり、有料のWindows 11 VMを新設したりしません。
+[Oracle Secure DesktopsのWindows 10/11イメージ](https://docs.oracle.com/en-us/iaas/secure-desktops/windows-image.htm)
+はライセンスの持ち込み（BYOL）が必要で、対象外です。
 
-秘密鍵はエクスポートせず、専用Windowsユーザーの`CurrentUser\My`に残します。
-インストール試験用には公開証明書だけを`.cer`として書き出し、管理者権限で
-`LocalMachine\TrustedPeople`へ一時登録します。作成・信頼登録の正確な手順は
-上記Microsoft公式ページに従います。検証終了後、不要になった自己署名証明書と
-信頼登録を削除します。
+1. 隔離したOCIの一時Windowsインスタンスで、前段の同一run・同一試行の成果物と
+   2節の公開コミットを照合する。Partner CenterのIdentity、Publisher、バージョン、
+   表示名、発行元表示名、説明、HTTPSのRFC 3161 timestamp URL、および
+   `C:\easysort-store-assets`の最終PNG 5点を確認する。
+2. 手順書に従い、鍵を作らずに厳格な検証を通過した未署名MSIXを用意する。
+   公開コミットから作ったソースZIPのSHA-256とファイル一覧のダイジェスト、
+   実行環境・担当者・実行ID、未署名MSIXの名前・SHA-256・サイズを
+   `SIGNING-MANIFEST.json`に固定する。AkioがGitHubの外で**公開コミットの完全な
+   SHAと署名前のマニフェストのSHA-256の両方**を明示的に承認し、その値を
+   `tools/signing_manifest.py record-approval`で記録する。変更時は再承認が必要。
+3. 承認を検証して初めて、専用ユーザー`easysort-runner`の`CurrentUser\My`に
+   自己署名テスト証明書を作成する。SubjectはPartner Centerの`Publisher`と一字一句
+   一致させ、Code Signing EKU、エクスポート不可の秘密鍵、必要最小限のACLを使う。
+   thumbprintは証明書の識別にだけ使う。秘密鍵は一切書き出さず、PFXやパスワードを
+   リポジトリ、ログ（共有ログを含む）、成果物のいずれにも残さない。
+4. 厳格なroundtripを通過し、承認時のハッシュと一致した未署名MSIXから試験用
+   コピーを作る。`tools/sign_msix.py`で現在のユーザーのストアを使い、
+   `--machine-store`は指定しない。SignToolで署名を検証する。
+5. Akio本人がWindows 11 PCのアクティブな管理者セッションで試験コピーに対して
+   WACKの`appcert`を実行し、XMLレポートと証跡JSONをインスタンスに戻す。
+   Windows Server 2022の結果は受け付けない。インスタンスでインストール試験と
+   公開準備の検証を行い、マニフェストを確定して証跡を保管する。
+6. 両環境で今回追加したアプリ・参照frameworkと一時的な信頼登録だけを削除し、
+   テスト証明書と秘密鍵を削除する。既存の登録を保持したことを確認し、作業用の
+   一時インスタンスを廃棄する。
 
-### 保護されたGitHub Environmentとrunner
+署名によって`AppxSignature.p7x`、Code Integrity catalog、`[Content_Types].xml`の
+署名用overrideなどのmetadataが追加されます。論理payloadの同一性を確認します。
+自己署名版は**提出前検証専用**です。Partner Centerへの提出やGitHub Releases、
+Webサイトでの一般配布は禁止です。インストール試験で一時的に信頼登録が必要な場合、
+対象は公開証明書（`.cer`）だけです。
 
-GitHubのリポジトリ画面で、次の順に設定します。
-
-1. **Settings → Environments → New environment**で
-   `microsoft-store-production`を作成する。
-2. Required reviewersと、mainまたはリリース用の信頼済みブランチ制限を設定する。
-3. **Settings → Actions → Runners → New self-hosted runner**から、既存のWindows
-   PCへrunnerを設定する。
-4. 日常利用者とは別の専用ローカルWindowsユーザーでrunnerを実行する。
-5. 公開リポジトリのfork PRにはこのrunnerを割り当てず、保護workflowの
-   `workflow_dispatch`だけに使う。
-6. リリース作業後はrunnerサービスを停止するか、GitHubから一時的に削除する。
-
-- 公式手順：[Adding self-hosted runners](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners)
-- 費用と責任：[Self-hosted runners](https://docs.github.com/en/actions/concepts/runners/self-hosted-runners)
-- 必要なrunner版：[Actions Runner 2.327.1](https://github.com/actions/runner/releases/tag/v2.327.1)
 - Windows SDK：[Windows SDK downloads](https://developer.microsoft.com/windows/downloads/windows-sdk/)
 - WACK：[Windows App Certification Kit](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-app-certification-kit)
 
-Environmentには次を設定します。
-
-| 種類 | 名前 | 値 |
-|---|---|---|
-| Variable | `EASYSORT_STORE_ASSETS_DIRECTORY` | 最終PNG 5点を置いたrunner上の絶対パス |
-| Variable | `EASYSORT_TIMESTAMP_URL` | 承認したHTTPS RFC 3161 timestamp URL |
-| Secret | `EASYSORT_CERTIFICATE_THUMBPRINT` | 自己署名テスト証明書のthumbprint |
-
-現在のworkflowはHTTPSのtimestamp URLだけを受け付けます。無料の第三者サービス例は
+timestamp URLにはHTTPSを使います。無料の第三者サービス例は
 `https://timestamp.sectigo.com`ですが、Microsoftのサービスではありません。
 リリース直前に到達性、RFC 3161応答、提供者の利用条件を再確認してください。
 Store公開版はMicrosoftが署名するため、有料timestamp契約は不要です。
@@ -587,8 +579,8 @@ Microsoftの認定処理では、未署名の提出パッケージがMicrosoft�
 3. 公開後にStoreから取得した版のファイルまたはインストール済みpackage identity、
    Microsoft署名、バージョン、取得できる場合はSHA-256。
 
-認定は最大3営業日かかる場合があります。提出前にWACKを実行し、公開後にもStore版を
-別のクリーンなWindows環境へインストールして起動確認します。
+認定は最大3営業日かかる場合があります。公開後にもStore版を別のクリーンなWindows
+環境へインストールして起動確認します。
 [App certification process](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-certification-process)
 を参照してください。
 
@@ -609,8 +601,8 @@ Microsoftの認定処理では、未署名の提出パッケージがMicrosoft�
   除外する。マニフェストが要求するWindows `10.0.19041.0`以降では、システム
   UCRTがサポート対象のランタイムとなる。最終Storeプロファイル検証が、それらを
   再度同梱した場合に拒否することを確認する。
-- [ ] サポート対象のクリーンなWindows実機で、Windows App Certification Kitと
-  インストール／アンインストールテストを実行する。
+- [ ] Akio本人がWindows 11 PCでWindows App Certification Kitを実行する。
+  サポート対象のクリーンなWindows実機でインストール／アンインストールを試験する。
 - [ ] レビュー候補については、未署名MSIXのroundtripに成功したレイアウトを保存し、
   Developer Modeがすでに有効であることを確認したうえで、証明書を信頼済みに
   追加したりAppxポリシーを変更したりせずにマニフェストを登録する。実行中の
@@ -634,52 +626,57 @@ Microsoftの認定処理では、未署名の提出パッケージがMicrosoft�
   確認する。CIが、展開登録とレイアウト、この実行で追加した参照frameworkだけ、
   および一時証明書を削除し、互換性のある既存frameworkを削除または
   ダウングレードしていないことを確認する。
-- [ ] これとは別に、保護されたリリースジョブで、厳格な未署名MSIXから派生し、
+- [ ] これとは別に、隔離したOCIのWindowsインスタンスで、厳格な未署名MSIXから派生し、
   論理payloadが同じで検証済み署名metadataだけが異なる自己署名試験コピーを
   インストールし、パッケージコンテキストでVCLibsスモークテストを再実行する。
+  `tools/store_signed_install_smoke.py`の`record`と`verify`に
+  `--signing-manifest`を指定し、公開リポジトリ、公開コミット、手動実行の
+  `execution_id`が一致することを確認する。
   `SIGNED-MSIX-INSTALLED-VCLIBS-SMOKE.json`、
   `signed-msix-installed-vclibs-smoke.log`、および固定された参照Appxを保存する。
   それらが、試験コピーの署名済みパッケージハッシュ、Storeで認証された解決済み
   ランタイム、読み込まれたランタイムのパス・ハッシュ・サイズ、および署名証跡に
-  関連付けられていることを確認する。CIがアプリと、この実行で追加した参照
-  frameworkだけを削除し、引き継がれた新しいframeworkを削除していないことを
-  確認する。
+  関連付けられていることを確認する。オフラインでのサイドロード時にVCLibsが
+  不足した場合は、インストールの問題として以下のアプリの動作確認と分けて記録する。
+- [ ] 同じ試験コピーをインストールした後、削除する前に、署名済みMSIX内の`AppxManifest.xml`
+  とインストール済みアプリの照合（`final_manifest`）、GUIの起動（`launch`）、
+  Ollama未導入時の案内（`ollama_guidance`）、実際のローカルモデルでの処理
+  （`real_model`）を個別に実施し、4件の証跡を保存する。テンプレートは使わない。
+  各結果と証跡のSHA-256、さらに`final_manifest`のXMLと署名済みMSIXの各SHA-256を
+  マニフェスト確定時に照合する。試験後はこの実行で追加したアプリと参照frameworkだけを
+  削除し、既存のframeworkを削除またはダウングレードしていないことを確認する。
 - [ ] Store専用の最安構成では、無料の自己署名証明書を提出前検証だけに使用し、
   厳格なroundtripを通過した未署名MSIXをPartner Centerへ提出し、公開版の署名は
   Microsoft Storeに任せる。証明書の秘密鍵とパスワードは
   リポジトリおよびログへ保存しない。Store外でも直接配布する場合だけ、保護された
   CI secretまたはマネージド署名サービスを別途使用する。
-- [ ] 厳格なroundtripを通過した未署名パッケージのハッシュと、SignToolで検証した
-  署名済みパッケージのハッシュを関連付ける署名証跡、および同じ署名済みハッシュと
-  PASS XMLのハッシュを関連付けるWACK証跡を保存する。
-- [ ] `microsoft-store-production` GitHub Environmentに、必須レビュアーと信頼済み
-  ブランチの制限を設定する。専用の自己ホストWindows x64 runnerにGitHub Actions
-  Runner `2.327.1`以降をインストールし、確認済みの最終PNG画像5点を配置して、
-  SubjectがPartner CenterのPublisherと完全一致する無料の自己署名テスト証明書を
-  現在のユーザーの証明書ストアへインストールする。
-  `EASYSORT_STORE_ASSETS_DIRECTORY`、`EASYSORT_TIMESTAMP_URL`、および保護された
-  secret `EASYSORT_CERTIFICATE_THUMBPRINT`を設定する。リポジトリの既定値や、
-  必須レビューを設定していないGitHub Environmentは公開承認として扱わない。
-- [ ] Partner Centerの正確なIdentity、Publisher、バージョン、表示名、および説明を
-  指定して`.github/workflows/protected-store-release.yml`を実行する。同一実行内の
-  候補に完全な`dist/EasySort`ツリーが含まれること、同一実行内のCPythonおよび
-  Store用wheelhouse成果物が各SHA-256サイドカーと、コミット済みランタイム
-  マニフェストまたはStore用ロックファイルに一致すること、および保護された
-  すべてのパッケージ作成ツールが、その結果得られたオフラインのハッシュ固定環境で
-  実行されることを確認する。昇格ゲートが未解決のすべてのソースブロッカーを拒否し、
-  厳格なroundtrip、署名、WACKの一連の検証が成功すること、および最終的な
-  `release-readiness.json`が`automated_ready: true`を示しながら、
-  `ready_for_public_store_release: false`と、すべての人手ゲートの
-  `manual_required`を維持することを確認する。
-- [ ] 保護されたWindows runnerで公開準備ゲートを実行する。厳格な未署名内容を
-  独立して再検証し、開発用IDまたはプレースホルダー画像を拒否し、署名によって
-  論理ペイロードファイルが変更されていないことを証明し、最終パッケージに対して
-  SignToolを実行してWACKを再実行することを確認する。コピーまたは手書きされた
-  JSON/XMLサイドカーをプラットフォーム検証として受け入れない。
+- [ ] [手動署名手順書](docs/MANUAL_SIGNING_RUNBOOK.md)に従い、同一run・同一試行の
+  完全な`dist/EasySort`ツリー、CPython、Store用wheelhouseを取得する。転送用
+  SHA-256サイドカー、コミット済みランタイムマニフェスト、Store用ロックファイルを
+  照合し、最終工程の各ツールをオフラインで構築したハッシュ固定環境で実行する。
+- [ ] 公開コミットの完全なSHAと署名前のマニフェストのSHA-256がAkioの外部承認記録、
+  `SIGNING-MANIFEST.json`の`approved_public_commit`と`approved_manifest_sha256`に
+  一致することを確認する。承認記録の検証後に限り、上記条件のテスト証明書を作成する。
+- [ ] 昇格ゲートが未解決のソースブロッカーをすべて拒否することを確認する。
+  Partner Centerの正確なIdentity、Publisher、バージョン、表示名、説明、最終PNG 5点で
+  厳格なroundtripを実行し、未署名内容を独立して再検証する。開発用IDや仮画像を
+  拒否し、署名によって論理payloadが変わっていないことを確認する。
+- [ ] 未署名MSIXとSignToolで検証した試験コピーの各SHA-256を結ぶ署名証跡を保存する。
+  Windows 11から戻ったWACK証跡の署名済みMSIXとXMLレポートの名前・SHA-256・サイズが
+  それぞれの実ファイルと一致し、XMLがPASSで、マニフェストの`signed_msix`と
+  `wack`の記録にも一致することを確認する。
+- [ ] インスタンスで`tools/release_readiness.py`に手順書の対象バンドル、
+  `--signing-manifest artifacts/SIGNING-MANIFEST.json`、`--require-automated`を
+  指定し、SignToolの実行と返却されたWACK証跡の検証に成功することを確認する。
+  `release-readiness.json`で`automated_ready: true`、全人手ゲートが
+  `manual_required`、`ready_for_public_store_release: false`であることを確認する。
+  マニフェストを確定・再検証して証跡を保存し、証明書と一時的な信頼登録を削除して
+  インスタンスを廃棄する。
 - [ ] アップロード前に、提出用の`EasySort-unsigned.msix`についてパッケージID、
   アーキテクチャ、capabilities、Publisher、およびroundtrip証跡を確認し、
-  アップロードする正確な未署名ファイルのSHA-256を記録する。自己署名した試験用の
-  `EasySort-signed.msix`を誤って選ばない。
+  アップロードする正確な未署名ファイルのSHA-256を記録する。このハッシュについて
+  Akioから別途提出の承認を得る。自己署名した試験用の`EasySort-signed.msix`を
+  誤って選ばない。
 - [ ] Store公開後、Microsoftが署名した公開版をクリーンなWindows環境へ
   インストールし、identity、Publisher、バージョン、Microsoft署名、起動、
   ローカルモデル接続を再確認する。Store packageファイルを取得できる場合は
@@ -895,9 +892,9 @@ HEVC関連では、次のURLを公式情報を探す出発点として使用し�
    同一run証跡であることを確認する。development candidateは提出しない。
 5. 最終Company情報、検証済みPayout and tax profile、Identity、Publisher、価格、
    販売地域、画像5点、スクリーンショット、Support窓口をもう一度照合する。
-6. Required reviewerの承認後、**Actions → Build protected Store release package →
-   Run workflow**から4と同じrefを指定して実行する。両runのcommit SHAがタグと
-   一致していることを確認する。
+6. 4の同一run・同一試行の成果物を使い、[手動署名手順書](docs/MANUAL_SIGNING_RUNBOOK.md)
+   に従う。Akioが公開タグの完全なコミットSHAと署名前のマニフェストのSHA-256を
+   承認した記録を検証し、試験署名、Windows 11でのWACK、インストール試験を行う。
 7. `release-readiness.json`で自動12ゲートが成功し、人手6ゲートが別途記録されて
    いることを確認する。`ready_for_public_store_release: false`は、ツールが人間の
    公開判断を代行しないための意図した値である。
@@ -906,13 +903,14 @@ HEVC関連では、次のURLを公式情報を探す出発点として使用し�
    WACK PASSを2人または別の確認手段で照合する。
 9. GitHub PagesのPrivacy、EULA、Supportを公開し、ログアウトしたブラウザで
    内容と到達性を確認する。
-10. GitHub Releaseをdraftで作り、protected workflowで検証済みの正確なソース、
-   第三者資料、wheelhouse、SBOM、manifest、`SHA256SUMS.txt`をアップロードする。
+10. GitHub Releaseをdraftで作り、最終工程で検証済みの正確なソース、第三者資料、
+    wheelhouse、SBOM、公開用マニフェスト、`SHA256SUMS.txt`をアップロードする。
 11. draft内の全assetを別のクリーンなフォルダへダウンロードし、ファイル名、容量、
-    SHA-256がworkflowの証跡と一致することを確認する。
+    SHA-256が保存した証跡と一致することを確認する。
 12. GitHub Releaseを公開する。公開後、ログアウトしたブラウザでReleaseと全assetを
     開き、404、認証要求、権限要求が1つでもあれば提出しない。
-13. 同じ版の`EasySort-unsigned.msix`をPartner Centerへアップロードする。
+13. AkioがそのSHA-256について別途提出を承認した同じ版の`EasySort-unsigned.msix`だけを
+    Partner Centerへアップロードする。
     自己署名した`EasySort-signed.msix`を選ばない。
 14. Store認定結果、提出文、価格、地域、スクリーンショット、公開URLを保存する。
 15. 公開後、Storeから実際にインストールし、Microsoft署名、identity、バージョン、

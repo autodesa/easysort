@@ -277,93 +277,75 @@ candidate cannot be relabeled as final test evidence or submission approval.
 
 ## Protected signing workflow
 
-`.github/workflows/protected-store-release.yml` automates the remaining
-machine work but deliberately stops before submission. It first invokes the
-same-run FFmpeg, PDFium and Store-candidate workflows. The candidate cache
-must retain the complete `dist/EasySort` tree; selected evidence files or a
-development MSIX alone are not accepted as the strict release input.
+`.github/workflows/protected-store-release.yml` is retained for reference
+only and **MUST NOT be dispatched**. The
+[manual signing runbook](MANUAL_SIGNING_RUNBOOK.md) supersedes its self-hosted
+final job. Do not register a GitHub runner anywhere or configure a GitHub
+Environment. The public repository is the source of truth only. It has no
+access to the signing instance or key.
 
-Its final job targets a self-hosted Windows x64 runner in the
-`microsoft-store-production` GitHub Environment. Configure that Environment
-outside the repository with required reviewers. The self-hosted runner must
-use GitHub Actions Runner `2.327.1` or newer because every official JavaScript
-action in the workflow is pinned to its reviewed Node.js 24 release. Update the
-runner before dispatching the protected workflow. Ensure GNU tar and zstd
-are on the self-hosted runner's `PATH` for cross-OS cache support. GitHub
-updates the hosted runners. Configure the Environment with:
+Use the hosted front jobs of `prepare-store-review-candidate.yml` and the
+joined export above. In the retrieval example, use the actual repository
+of the run. The candidate's `Source-Repository` and `Source-Commit` must
+already identify the exact public repository and final public commit.
+Reject a different origin or commit. Never relabel a development build.
+Transfer the complete `dist/EasySort` tree, reference Appx and wheelhouse
+from one run and attempt to the isolated, temporary OCI Windows Server 2022
+instance for building and signing.
+Check the transfer hashes, committed CPython manifest and Store lock before
+using the reviewed offline environment.
 
-- `EASYSORT_STORE_ASSETS_DIRECTORY`, pointing to the reviewed five final PNG
-  files on the protected runner;
-- `EASYSORT_TIMESTAMP_URL`, an approved HTTPS timestamp service; and
-- the `EASYSORT_CERTIFICATE_THUMBPRINT` Environment secret, identifying a
-  self-signed pre-submission test certificate already protected in the
-  runner's current-user certificate store.
+Run the same `tools/` scripts manually. Prepare the strict unsigned package
+without a signing key. Freeze the public source ZIP hash and inventory
+digest, execution identity and exact unsigned MSIX record in
+`SIGNING-MANIFEST.json`. Akio must externally approve both the full public
+commit SHA and the SHA-256 of this pre-signing manifest. Record and verify
+that approval before creating the non-exportable CurrentUser test key.
+Any change to the approved inputs requires a new approval.
 
-The dispatch inputs are the exact Partner Center identity, Publisher,
-four-part version, display names, and description. A required reviewer must
-compare them and the source revision with the manual checklist before allowing
-the Environment job to start. Merely creating an Environment with no branch
-protection or required reviewer is not equivalent to that review.
+Promotion changes exactly one `Automated-Release-Content-Verified` field
+from `false` to `true`, preserves `Public-Release-Ready: false`, regenerates
+the SPDX SBOM and verifies the strict tree. Check disk headroom, stage the
+final identity and five PNGs, and verify the strict MakeAppx roundtrip.
+Sign a test copy of the approved unsigned bytes and verify it live with
+SignTool.
 
-After Environment approval, the job performs this fail-closed sequence:
+Microsoft's [Validate your app package locally](https://learn.microsoft.com/en-us/windows/msix/package/packaging-uwp-apps#validate-your-app-package-locally)
+describes the Windows App Certification Kit (WACK) as deprecated and no
+longer maintained. Microsoft makes this local pre-submission check optional
+and performs official certification when you submit to Partner Center.
+Windows 11 and an active administrator session are
+[requirements for running WACK](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-app-certification-kit).
+Neither is a prerequisite for Store submission.
 
-1. restore the candidate and wheelhouse caches for this exact run and attempt,
-   including the fixed CPython runtime, verify both transfer SHA-256 sidecars,
-   verify the runtime against the committed complete-file manifest and
-   python.org metadata, verify the wheel set against the committed Store lock,
-   and install the protected job's Python dependencies offline with hashes;
-2. run `tools/promote_store_release_bundle.py` with that isolated reviewed
-   interpreter, which first verifies the
-   false-marked development tree and every resolved source blocker, changes
-   exactly one generated `Automated-Release-Content-Verified` field from
-   `false` to `true`, keeps `Public-Release-Ready: false`, regenerates the SPDX
-   SBOM, and reruns the complete strict input-tree verification;
-3. stage final identity and non-placeholder artwork;
-4. run the strict MakeAppx pack/unpack comparison;
-5. create the self-signed test copy with the protected certificate and
-   live-verify it with SignTool;
-6. run WACK against the exact signed bytes; and
-7. install that exact self-signed test MSIX, reusing a compatible Microsoft Store-
-   signed VCLibs runtime or installing the fixed reference Appx only when
-   needed, invoke the packaged worker in package context with strict framework
-   loading, hash-bind the log, resolved runtime, and installed identity, and
-   uninstall only what the test added; and
-8. run `tools/release_readiness.py --require-automated`, which requires every
-   automated gate but retains all manual gates as `manual_required`.
+**EasySort still requires a WACK PASS.** Never remove, skip or fake this
+gate. The pre-approved test environment is Akio's own Windows 11 PC.
+Akio personally runs `appcert` on the signed test copy in an active
+administrator session. Return the XML report and its package-bound evidence
+to the instance and record the result in the manifest. Windows Server 2022
+results cannot satisfy this gate. Do not rebuild or replace the OCI instance
+for WACK or create a new paid Windows 11 VM.
+[Oracle Secure Desktops Windows 10/11 images](https://docs.oracle.com/en-us/iaas/secure-desktops/windows-image.htm)
+require your own license (BYOL) and are out of scope.
 
-Before checkout-managed outputs are purged on the persistent self-hosted
-runner, the job checks a repository-keyed cleanup record stored outside the
-checkout. If an earlier run was interrupted after attempting installation, it
-validates that record, removes only the exact recorded identity/publisher and
-only the reference VCLibs registration that the interrupted run itself added,
-never a compatible inherited runtime, verifies their absence, and then deletes
-the record. The install step writes that
-record atomically before `Add-AppxPackage`; the `always()` cleanup removes it
-only after residue checks pass. Thus checkout cleanup cannot erase the only
-recovery information for an interrupted run.
+Use `--signing-manifest` for both the installed VCLibs smoke on the instance
+and `tools/release_readiness.py --require-automated`. Before uninstalling
+the test copy, separately record the generated `AppxManifest.xml` from the
+signed MSIX, GUI launch, guidance with Ollama absent and processing with
+a real local model. An offline sideload missing VCLibs blocks installation
+and leaves these app checks outstanding.
 
-The protected job also measures conservative staging/pack/unpack headroom
-before creating final MSIX copies and removes verified staging and unpack
-trees immediately after the strict roundtrip. Insufficient disk fails with a
-retained size report; it does not enable a thinner package implicitly.
+Readiness checks the returned WACK PASS and hashes against the signed bytes
+and manifest while retaining live SignTool verification. All automated
+gates must pass. Manual gates remain `manual_required` and
+`ready_for_public_store_release` stays `false`.
 
-`actions/setup-python` is used only to bootstrap the standard-library runtime
-verifier. It is not the interpreter that promotes, packages, signs, or checks
-release evidence. Those steps all use the same-run CPython 3.14.10 archive and
-Store wheelhouse after their committed manifests, locks, and hashes pass.
-
-Promotion is transactional for `BUILD-INFO.txt` and the SPDX document. It
-rolls both back if SBOM regeneration or strict verification fails. The tool
-has no option to approve a legal, privacy, patent, commercial, or Store gate.
-
-This separate protected workflow still uploads the final Actions artifact
-`EasySort-protected-store-submission-and-test-evidence-manual-submission-required`.
-The workflow
-contains no Partner Center credential or upload call and does not create a
-GitHub Release. The publisher must inspect and explicitly authorize the exact
-strict roundtrip-verified `EasySort-unsigned.msix` hash before performing the
-separate Partner Center submission. `EasySort-signed.msix` and its evidence are
-for WACK and local installation validation only and must not be submitted.
+Finalize and verify the manifest with all four records and the separate
+installed smoke evidence. Retain the evidence privately and follow the
+runbook's cleanup and disposal steps. Only the strict roundtrip-verified
+`EasySort-unsigned.msix` may go to Partner Center, under Akio's separate
+authorization of that exact hash. `EasySort-signed.msix` is test evidence
+only.
 
 ## Large corresponding-source artifacts
 

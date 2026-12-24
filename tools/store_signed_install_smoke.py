@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 autodesa
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Bind a trusted-workflow live Appx transcript to the final signed MSIX.
+"""Bind a live Appx transcript to the final signed MSIX and its execution.
 
 The ``record`` CLI owns the Windows query, package-context launch, and log.
+Use either the workflow identity or an approved manual signing manifest.
 Offline replay proves byte consistency, not historical OS execution by itself.
 """
 
@@ -19,11 +20,13 @@ try:
     from tools import build_msix
     from tools import prepare_store_vclibs
     from tools import sign_msix
+    from tools import signing_manifest as manifest_tool
     from tools import store_vclibs_installed_smoke as installed
 except ImportError:  # Direct execution as ``python tools/...``.
     import build_msix  # type: ignore[no-redef]
     import prepare_store_vclibs  # type: ignore[no-redef]
     import sign_msix  # type: ignore[no-redef]
+    import signing_manifest as manifest_tool  # type: ignore[no-redef]
     import store_vclibs_installed_smoke as installed  # type: ignore[no-redef]
 
 
@@ -45,6 +48,38 @@ def _file_record(path: Path) -> dict:
         'sha256': installed.sha256_file(path),
         'size': path.stat().st_size,
     }
+
+
+def _approved_manifest(path: Path) -> dict:
+    try:
+        return manifest_tool.load_manifest(path, require_approval=True)
+    except manifest_tool.SigningManifestError as exc:
+        raise SignedInstallSmokeError(str(exc)) from exc
+
+
+def _check_manifest_packages(manifest: dict, unsigned: dict, signed: dict) -> None:
+    if (manifest['unsigned_msix'] != unsigned
+            or manifest.get('signed_msix') != signed):
+        raise SignedInstallSmokeError(
+            'MSIX bytes differ from the approved signing manifest.')
+
+
+def _check_package_source(
+        unsigned_msix: Path, inventory: dict, source: dict, origin: str) -> None:
+    build_info = installed._member_bytes(
+        unsigned_msix, inventory, 'BUILD-INFO.txt').decode('utf-8-sig')
+    lines = build_info.splitlines()
+    try:
+        packaged_commit = build_msix._build_info_field(lines, 'Source-Commit')
+        packaged_repository = build_msix._build_info_field(
+            lines, 'Source-Repository')
+    except build_msix.MsixBuildError as exc:
+        raise SignedInstallSmokeError(str(exc)) from exc
+    if (source['source_commit'] != packaged_commit
+            or packaged_repository.rstrip('/')
+            != f'https://github.com/{source["repository"]}'):
+        raise SignedInstallSmokeError(
+            f'{origin} identity differs from the signed package source revision.')
 
 
 def _signing_chain(
@@ -114,8 +149,9 @@ def build_evidence(
         roundtrip_evidence: Path, signing_evidence: Path,
         framework_appx: Path, policy_path: Path, smoke_log: Path,
         package_full_name: str, package_family_name: str,
-        framework_package_full_name: str, repository: str,
-        source_commit: str, run_id: str, run_attempt: str,
+        framework_package_full_name: str, repository: str | None = None,
+        source_commit: str | None = None, run_id: str | None = None,
+        run_attempt: str | None = None, signing_manifest: Path | None = None,
         signtool: Path | None = None,
         project_root: Path = PROJECT_ROOT,
         trusted_source_manifest: Path = DEFAULT_SOURCE_MANIFEST,
@@ -129,8 +165,20 @@ def build_evidence(
     signing_evidence = installed._regular(
         signing_evidence, 'Final signing evidence')
     policy_path = installed._regular(policy_path, 'NumPy toolchain policy')
-    workflow = installed._validate_source_identity(
-        repository, source_commit, run_id, run_attempt)
+    workflow_fields = (repository, source_commit, run_id, run_attempt)
+    manual = None
+    if signing_manifest is None:
+        if None in workflow_fields:
+            raise SignedInstallSmokeError('Workflow identity is incomplete.')
+        source_key = 'workflow'
+        source = installed._validate_source_identity(*workflow_fields)
+    else:
+        if any(field is not None for field in workflow_fields):
+            raise SignedInstallSmokeError(
+                'Choose either a signing manifest or workflow identity.')
+        manual = _approved_manifest(signing_manifest)
+        source_key = 'execution'
+        source = manifest_tool.smoke_execution(manual)
     release_input, signing = _signing_chain(
         unsigned_msix, signed_msix, roundtrip_evidence, signing_evidence,
         signtool=signtool, project_root=project_root.resolve(),
@@ -160,17 +208,9 @@ def build_evidence(
     if dependency != expected_dependency:
         raise SignedInstallSmokeError(
             'Final MSIX VCLibs dependency differs from the reviewed policy.')
-    build_info = installed._member_bytes(
-        unsigned_msix, inventory, 'BUILD-INFO.txt').decode('utf-8-sig')
-    lines = build_info.splitlines()
-    packaged_commit = build_msix._build_info_field(lines, 'Source-Commit')
-    packaged_repository = build_msix._build_info_field(
-        lines, 'Source-Repository')
-    if (workflow['source_commit'] != packaged_commit
-            or packaged_repository.rstrip('/')
-            != f'https://github.com/{workflow["repository"]}'):
-        raise SignedInstallSmokeError(
-            'Workflow identity differs from the signed package source revision.')
+    _check_package_source(
+        unsigned_msix, inventory, source,
+        'Signing manifest' if manual is not None else 'Workflow')
     installed_identity = installed._validate_installed_package_names(
         identity, package_full_name, package_family_name)
     worker = installed._member_record(inventory, 'EasySortWorker.exe')
@@ -185,14 +225,18 @@ def build_evidence(
     smoke = installed._parse_smoke_log(
         smoke_log, policy, framework_package_full_name,
         live_capture['framework']['install_location'])
+    unsigned_record = _file_record(unsigned_msix)
+    signed_record = _file_record(signed_msix)
+    if manual is not None:
+        _check_manifest_packages(manual, unsigned_record, signed_record)
     return {
         'schema_version': 3,
         'evidence_type': EVIDENCE_TYPE,
         'status': 'final-signed-package-installed-smoke-passed',
-        'workflow': workflow,
+        source_key: source,
         'package': {
-            'unsigned_msix': _file_record(unsigned_msix),
-            'signed_msix': _file_record(signed_msix),
+            'unsigned_msix': unsigned_record,
+            'signed_msix': signed_record,
             'strict_roundtrip_evidence': _file_record(roundtrip_evidence),
             'identity': identity,
             'application': application,
@@ -216,9 +260,48 @@ def record_evidence(output: Path, **inputs) -> dict:
     return value
 
 
+def _check_manual_capture(
+        inputs: dict, smoke_log: Path, *, approved_public_commit: str | None,
+        approved_manifest_sha256: str | None) -> None:
+    """Bind the files before launch. Evidence creation checks them again."""
+    if approved_public_commit is None or approved_manifest_sha256 is None:
+        raise SignedInstallSmokeError(
+            'Manual record requires the externally held approval pin.')
+    manual = _approved_manifest(inputs['signing_manifest'])
+    if manual['approval'] != {
+            'approved_public_commit': approved_public_commit,
+            'approved_manifest_sha256': approved_manifest_sha256}:
+        raise SignedInstallSmokeError(
+            'Signing manifest differs from the external approval pin.')
+    if not manifest_tool.WACK_RECORDED.issubset(manual):
+        raise SignedInstallSmokeError(
+            'Record WACK in the signing manifest before live capture.')
+    unsigned = inputs['unsigned_msix']
+    signed = inputs['signed_msix']
+    _check_manifest_packages(manual, _file_record(unsigned), _file_record(signed))
+    if smoke_log.exists() or smoke_log.is_symlink():
+        raise SignedInstallSmokeError(
+            f'Refusing to overwrite an existing smoke log: {smoke_log}')
+    inventory = installed._package_inventory(unsigned, signed=False)
+    _check_package_source(
+        unsigned, inventory, manifest_tool.smoke_execution(manual),
+        'Signing manifest')
+    _signing_chain(
+        unsigned, signed,
+        installed._regular(
+            inputs['roundtrip_evidence'], 'Strict roundtrip evidence'),
+        installed._regular(inputs['signing_evidence'], 'Final signing evidence'),
+        signtool=inputs.get('signtool'),
+        project_root=inputs.get('project_root', PROJECT_ROOT).resolve(),
+        trusted_source_manifest=inputs.get(
+            'trusted_source_manifest', DEFAULT_SOURCE_MANIFEST).resolve())
+
+
 def record_live_evidence(
         output: Path, *, smoke_log: Path, powershell: Path | None = None,
         process_runner=subprocess.run, platform: str | None = None,
+        approved_public_commit: str | None = None,
+        approved_manifest_sha256: str | None = None,
         **inputs) -> dict:
     """Own the live Appx query/launch and retain its exact transcript."""
     output = output.absolute()
@@ -226,6 +309,19 @@ def record_live_evidence(
     if output.exists() or output.is_symlink():
         raise SignedInstallSmokeError(
             f'Refusing to overwrite evidence: {output}')
+    if inputs.get('signing_manifest') is not None:
+        # Preflight failures must leave existing logs and evidence untouched.
+        try:
+            _check_manual_capture(
+                inputs, smoke_log, approved_public_commit=approved_public_commit,
+                approved_manifest_sha256=approved_manifest_sha256)
+        except SignedInstallSmokeError:
+            raise
+        except Exception as exc:
+            raise SignedInstallSmokeError(str(exc)) from exc
+    elif approved_public_commit is not None or approved_manifest_sha256 is not None:
+        raise SignedInstallSmokeError(
+            'Workflow mode does not accept an external approval pin.')
     try:
         live_capture = installed.capture_live_installed_smoke(
             signed_msix=inputs['signed_msix'],
@@ -272,11 +368,14 @@ def verify_evidence_from_record(
         framework_appx: Path, framework_package_full_name: str,
         policy_path: Path = DEFAULT_POLICY,
         smoke_log: Path, signtool: Path | None = None,
+        signing_manifest: Path | None = None, repository: str | None = None,
+        source_commit: str | None = None, run_id: str | None = None,
+        run_attempt: str | None = None,
         project_root: Path = PROJECT_ROOT,
         trusted_source_manifest: Path = DEFAULT_SOURCE_MANIFEST) -> dict:
     actual = installed._read_json(
         evidence_path, 'Final signed install-smoke evidence')
-    workflow = actual.get('workflow')
+    source = actual.get('execution' if signing_manifest is not None else 'workflow')
     package = actual.get('package')
     framework = actual.get('framework')
     resolved = (
@@ -287,7 +386,7 @@ def verify_evidence_from_record(
     live_capture = (
         installed_identity.get('live_capture')
         if isinstance(installed_identity, dict) else None)
-    if (not isinstance(workflow, dict)
+    if (not isinstance(source, dict)
             or not isinstance(installed_identity, dict)
             or not isinstance(live_capture, dict)
             or not isinstance(framework, dict)
@@ -299,6 +398,13 @@ def verify_evidence_from_record(
             resolved.get('package_full_name', '')):
         raise SignedInstallSmokeError(
             'Selected VCLibs runtime differs from retained live capture.')
+    if (signing_manifest is None and repository is None and source_commit is None
+            and run_id is None and run_attempt is None):
+        # Readiness can replay a retained workflow transcript without CLI inputs.
+        repository = str(source.get('repository', ''))
+        source_commit = str(source.get('source_commit', ''))
+        run_id = str(source.get('workflow_run_id', ''))
+        run_attempt = str(source.get('workflow_run_attempt', ''))
     return verify_evidence(
         evidence_path,
         unsigned_msix=unsigned_msix, signed_msix=signed_msix,
@@ -308,10 +414,9 @@ def verify_evidence_from_record(
         package_full_name=str(installed_identity.get('package_full_name', '')),
         package_family_name=str(installed_identity.get('package_family_name', '')),
         framework_package_full_name=framework_package_full_name,
-        repository=str(workflow.get('repository', '')),
-        source_commit=str(workflow.get('source_commit', '')),
-        run_id=str(workflow.get('workflow_run_id', '')),
-        run_attempt=str(workflow.get('workflow_run_attempt', '')),
+        signing_manifest=signing_manifest,
+        repository=repository, source_commit=source_commit,
+        run_id=run_id, run_attempt=run_attempt,
         live_capture=live_capture,
         signtool=signtool, project_root=project_root,
         trusted_source_manifest=trusted_source_manifest)
@@ -327,10 +432,13 @@ def _common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument('--policy', dest='policy_path', type=Path,
                         default=DEFAULT_POLICY)
     parser.add_argument('--smoke-log', type=Path, required=True)
-    parser.add_argument('--repository', required=True)
-    parser.add_argument('--source-commit', required=True)
-    parser.add_argument('--run-id', required=True)
-    parser.add_argument('--run-attempt', required=True)
+    parser.add_argument(
+        '--signing-manifest', type=Path,
+        help='Approved manual signing manifest with WACK already recorded')
+    parser.add_argument('--repository')
+    parser.add_argument('--source-commit')
+    parser.add_argument('--run-id')
+    parser.add_argument('--run-attempt')
     parser.add_argument('--signtool', type=Path, required=True)
 
 
@@ -339,7 +447,7 @@ def _inputs(args) -> dict:
         name: getattr(args, name) for name in (
             'unsigned_msix', 'signed_msix', 'roundtrip_evidence',
             'signing_evidence', 'framework_appx', 'policy_path', 'smoke_log',
-            'framework_package_full_name',
+            'framework_package_full_name', 'signing_manifest',
             'repository', 'source_commit',
             'run_id', 'run_attempt', 'signtool')
     }
@@ -355,8 +463,28 @@ def parse_args(argv: list[str] | None = None):
         _common_arguments(action)
     record.add_argument('--output', type=Path, required=True)
     record.add_argument('--powershell', type=Path)
+    record.add_argument('--approved-public-commit')
+    record.add_argument('--approved-manifest-sha256')
     verify.add_argument('--evidence', type=Path, required=True)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    workflow = (args.repository, args.source_commit, args.run_id, args.run_attempt)
+    if args.signing_manifest is None:
+        if None in workflow:
+            parser.error(
+                'Workflow mode requires --repository, --source-commit, '
+                '--run-id and --run-attempt.')
+    elif any(field is not None for field in workflow):
+        parser.error('--signing-manifest cannot be mixed with workflow identity.')
+    if args.command == 'record':
+        pins = (args.approved_public_commit, args.approved_manifest_sha256)
+        if args.signing_manifest is not None:
+            if None in pins:
+                parser.error(
+                    'Manual record requires the external approval pin via '
+                    '--approved-public-commit and --approved-manifest-sha256.')
+        elif any(pin is not None for pin in pins):
+            parser.error('Workflow mode does not accept an external approval pin.')
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -364,7 +492,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == 'record':
             value = record_live_evidence(
-                args.output, powershell=args.powershell, **_inputs(args))
+                args.output, powershell=args.powershell,
+                approved_public_commit=args.approved_public_commit,
+                approved_manifest_sha256=args.approved_manifest_sha256,
+                **_inputs(args))
             path = args.output
         else:
             inputs = _inputs(args)

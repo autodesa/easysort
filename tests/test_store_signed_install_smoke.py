@@ -1,12 +1,18 @@
 # SPDX-FileCopyrightText: 2026 autodesa
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import hashlib
 import json
 import tempfile
 import unittest
+import zipfile
+from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
+from xml.etree import ElementTree
 
+from tests.test_signing_manifest import write_readiness_evidence
+from tools import signing_manifest
 from tools import store_signed_install_smoke as signed_smoke
 
 
@@ -25,7 +31,6 @@ class SignedInstallEvidenceTests(unittest.TestCase):
         self.trusted = self.root / 'trusted.json'
         for path, data in (
                 (self.unsigned, b'unsigned'),
-                (self.signed, b'signed'),
                 (self.roundtrip, b'{}'),
                 (self.framework, b'framework'),
                 (self.policy_path, b'{}'),
@@ -49,12 +54,21 @@ class SignedInstallEvidenceTests(unittest.TestCase):
             'Executable': 'EasySort.exe',
             'EntryPoint': 'Windows.FullTrustApplication',
         }
+        package = ElementTree.Element(
+            'Package', xmlns=signed_smoke.sign_msix.FOUNDATION_NAMESPACE)
+        ElementTree.SubElement(package, 'Identity', self.identity)
+        apps = ElementTree.SubElement(package, 'Applications')
+        ElementTree.SubElement(apps, 'Application', self.application)
+        self.appx_manifest = ElementTree.tostring(package, encoding='utf-8')
+        with zipfile.ZipFile(self.signed, 'w') as archive:
+            archive.writestr('AppxManifest.xml', self.appx_manifest)
+            archive.writestr('AppxSignature.p7x', b'test-signature')
         self.release_input = {
             'name': self.unsigned.name,
             'sha256': '1' * 64,
             'size': self.unsigned.stat().st_size,
             'identity': self.identity,
-            'manifest_sha256': '2' * 64,
+            'manifest_sha256': hashlib.sha256(self.appx_manifest).hexdigest(),
             'build_info_sha256': '3' * 64,
             'assets': {'StoreLogo.png': {'sha256': '4' * 64, 'size': 1}},
             'roundtrip_evidence': signed_smoke._file_record(self.roundtrip),
@@ -164,15 +178,16 @@ class SignedInstallEvidenceTests(unittest.TestCase):
         }
         self.signing.write_text(json.dumps(signing), encoding='utf-8')
 
-    def _patches(self):
+    def _patches(self, *, commit=None, repository='autodesa/easysort',
+                 unsigned_error=None, derivation_error=None, signature_error=None):
         build_info = (
-            f'Source-Commit: {self.commit}\n'
-            'Source-Repository: https://github.com/autodesa/easysort\n'
+            f'Source-Commit: {commit or self.commit}\n'
+            f'Source-Repository: https://github.com/{repository}\n'
         ).encode()
 
         def member_bytes(_package, _inventory, name):
             if name == 'AppxManifest.xml':
-                return b'<Package/>'
+                return self.appx_manifest
             if name == 'BUILD-INFO.txt':
                 return build_info
             raise AssertionError(name)
@@ -180,15 +195,16 @@ class SignedInstallEvidenceTests(unittest.TestCase):
         return (
             mock.patch.object(
                 signed_smoke.sign_msix, 'verify_strict_unsigned_package',
-                return_value=self.release_input),
+                return_value=self.release_input, side_effect=unsigned_error),
             mock.patch.object(
                 signed_smoke.sign_msix, 'verify_signed_derivation',
-                return_value=self.derivation),
+                return_value=self.derivation, side_effect=derivation_error),
             mock.patch.object(
                 signed_smoke.sign_msix, 'find_signtool',
                 return_value=self.root / 'SignTool.exe'),
             mock.patch.object(
-                signed_smoke.sign_msix, 'verify_package_signature'),
+                signed_smoke.sign_msix, 'verify_package_signature',
+                side_effect=signature_error),
             mock.patch.object(
                 signed_smoke.prepare_store_vclibs, 'load_policy',
                 return_value=self.policy),
@@ -257,6 +273,327 @@ class SignedInstallEvidenceTests(unittest.TestCase):
             'project_root': self.root,
             'trusted_source_manifest': self.trusted,
         }
+
+    def _manifest(self, *, approve=True, root=None, commit=None):
+        root = root or self.root
+        commit = commit or self.commit
+        source = root / 'source.zip'
+        with zipfile.ZipFile(source, 'w') as archive:
+            archive.writestr('source.py', b'# public source')
+        path = root / 'SIGNING-MANIFEST.json'
+        value = signing_manifest.create_manifest(
+            path, repository='autodesa/easysort', commit=commit,
+            source_zip=source, unsigned_msix=self.unsigned, operator='Akio')
+        if approve:
+            signing_manifest.record_approval(
+                path, approved_public_commit=commit,
+                approved_manifest_sha256=signing_manifest.pre_signing_sha256(
+                    value))
+        return path
+
+    def _record_wack(self, path):
+        report = self.root / 'wack-report.xml'
+        report.write_bytes(b'<REPORT OVERALL_RESULT="PASS"/>')
+        wack = self.root / 'wack-report.xml.evidence.json'
+        wack.write_text(json.dumps({
+            'schema_version': 1, 'status': 'wack-passed',
+            'package': signed_smoke._file_record(self.signed),
+            'report': signed_smoke._file_record(report),
+        }), encoding='utf-8')
+        manifest = signing_manifest.record_wack(
+            path, signed_msix=self.signed, wack_report=report, wack_evidence=wack)
+        return manifest, report, wack
+
+    def _cli_inputs(self):
+        return [
+            '--unsigned-msix', str(self.unsigned),
+            '--signed-msix', str(self.signed),
+            '--roundtrip-evidence', str(self.roundtrip),
+            '--signing-evidence', str(self.signing),
+            '--framework-appx', str(self.framework),
+            '--framework-package-full-name', self.framework_full,
+            '--smoke-log', str(self.log), '--policy', str(self.policy_path),
+            '--signtool', str(self.root / 'SignTool.exe'),
+        ]
+
+    def _final_evidence(self, smoke):
+        package = smoke['package']
+        installed = package['installed_identity']
+        paths = {}
+        for check, observation, extra in (
+                ('final_manifest', 'Installed identity matches the signed XML.',
+                 {'appx_manifest_sha256': self.release_input['manifest_sha256']}),
+                ('launch', 'The registered app opened its main window.', {}),
+                ('ollama_guidance', 'The app advised checking the Ollama service.',
+                 {'ollama_absent': True}),
+                ('real_model', 'A test photo was classified and copied.',
+                 {'local_model': 'vision-test:latest'})):
+            path = self.root / f'{check}.json'
+            path.write_text(json.dumps({
+                'check': check, 'result': 'pass', 'observation': observation,
+                'signed_msix_sha256': package['signed_msix']['sha256'],
+                'package_full_name': installed['package_full_name'],
+                'execution_id': smoke['execution']['execution_id'],
+                **extra,
+            }), encoding='utf-8')
+            paths[f'{check}_evidence'] = path
+        return paths
+
+    def test_manual_record_and_verify_bind_execution_to_approved_manifest(self):
+        path = self._manifest()
+        manifest, report, wack = self._record_wack(path)
+        evidence = self.root / signed_smoke.EVIDENCE_NAME
+        args = [*self._cli_inputs(), '--signing-manifest', str(path)]
+
+        def capture(**kwargs):
+            kwargs['smoke_log'].write_bytes(b'pass')
+            return self.live_capture
+
+        with ExitStack() as stack:
+            for patch in self._patches():
+                stack.enter_context(patch)
+            self.log.unlink()
+            stack.enter_context(mock.patch.object(
+                signed_smoke.installed, 'capture_live_installed_smoke',
+                side_effect=capture))
+            self.assertEqual(signed_smoke.main([
+                'record', '--output', str(evidence), *args,
+                '--approved-public-commit', self.commit,
+                '--approved-manifest-sha256',
+                manifest['approval']['approved_manifest_sha256']]), 0)
+            actual = json.loads(evidence.read_text(encoding='utf-8'))
+            self.assertNotIn('workflow', actual)
+            self.assertEqual(actual['execution'], {
+                'repository': 'autodesa/easysort', 'source_commit': self.commit,
+                'execution_id': manifest['execution']['execution_id'],
+            })
+            verify = ['verify', '--evidence', str(evidence), *args]
+            self.assertEqual(signed_smoke.main(verify), 0)
+            readiness = write_readiness_evidence(
+                self.root / 'release-readiness.json', manifest, wack, evidence)
+            final = signing_manifest.finalize(
+                path, source_zip=self.root / 'source.zip',
+                unsigned_msix=self.unsigned, signed_msix=self.signed,
+                wack_report=report, wack_evidence=wack, smoke_evidence=evidence,
+                readiness_evidence=readiness,
+                **self._final_evidence(actual))
+            self.assertEqual(final['final_manifest']['appx_manifest_sha256'],
+                             self.release_input['manifest_sha256'])
+            self.assertEqual(final['vclibs']['package_full_name'], self.framework_full)
+            self.assertEqual(final['vclibs']['msvcp140_size'], 123)
+            signing_manifest.verify_smoke(final, evidence)
+            self.assertEqual(signed_smoke.main(verify), 0)
+            actual['execution']['execution_id'] = 'another-run'
+            evidence.write_text(json.dumps(actual), encoding='utf-8')
+            self.assertEqual(signed_smoke.main(verify), 1)
+
+    def _manual_inputs(self, path):
+        manual = self._inputs()
+        for field in ('repository', 'source_commit', 'run_id', 'run_attempt'):
+            manual.pop(field)
+        manual['signing_manifest'] = path
+        return manual
+
+    def test_build_info_mismatch_fails_in_both_modes(self):
+        path = self._manifest()
+        self._record_wack(path)
+        manual = self._manual_inputs(path)
+        for mode, inputs in (('manual', manual), ('workflow', self._inputs())):
+            for change in ({'commit': 'b' * 40}, {'repository': 'other/easysort'}):
+                with self.subTest(mode=mode, change=change), ExitStack() as stack:
+                    for patch in self._patches(**change):
+                        stack.enter_context(patch)
+                    with self.assertRaisesRegex(
+                            signed_smoke.SignedInstallSmokeError,
+                            'signed package source revision'):
+                        signed_smoke.build_evidence(**inputs)
+
+    def _assert_capture_rejected(self, path, message, **changes):
+        pins = json.loads(path.read_bytes())['approval']
+        for name in pins:
+            if name in changes:
+                pins[name] = changes.pop(name)
+        with ExitStack() as stack:
+            for patch in self._patches(**changes):
+                stack.enter_context(patch)
+            self.log.unlink()
+            live = stack.enter_context(mock.patch.object(
+                signed_smoke.installed, 'capture_live_installed_smoke'))
+            with self.assertRaisesRegex(
+                    signed_smoke.SignedInstallSmokeError, message):
+                signed_smoke.record_live_evidence(
+                    self.root / signed_smoke.EVIDENCE_NAME,
+                    **self._manual_inputs(path), **pins)
+            live.assert_not_called()
+
+    def test_manual_capture_requires_both_external_pins(self):
+        path = self._manifest()
+        manifest, _, _ = self._record_wack(path)
+        approval = manifest['approval']
+        for pins in ({}, {'approved_public_commit': self.commit},
+                     {'approved_manifest_sha256': approval['approved_manifest_sha256']}):
+            with self.subTest(pins=pins), mock.patch.object(
+                    signed_smoke.installed, 'capture_live_installed_smoke') as live:
+                with self.assertRaisesRegex(
+                        signed_smoke.SignedInstallSmokeError, 'externally held'):
+                    signed_smoke.record_live_evidence(
+                        self.root / signed_smoke.EVIDENCE_NAME,
+                        **self._manual_inputs(path), **pins)
+                live.assert_not_called()
+                self.assertEqual(self.log.read_bytes(), b'pass')
+
+    def test_manual_capture_rejects_wrong_commit_pin(self):
+        path = self._manifest()
+        self._record_wack(path)
+        self._assert_capture_rejected(
+            path, 'external approval pin', approved_public_commit='b' * 40)
+
+    def test_manual_capture_rejects_wrong_hash_pin(self):
+        path = self._manifest()
+        self._record_wack(path)
+        self._assert_capture_rejected(
+            path, 'external approval pin', approved_manifest_sha256='f' * 64)
+
+    def test_manual_capture_rejects_pins_from_another_approved_manifest(self):
+        path = self._manifest()
+        self._record_wack(path)
+        other = self.root / 'other'
+        other.mkdir()
+        other_path = self._manifest(root=other, commit='b' * 40)
+        pins = signing_manifest.load_manifest(other_path)['approval']
+        with mock.patch.object(
+                signing_manifest, 'load_manifest',
+                wraps=signing_manifest.load_manifest) as load:
+            self._assert_capture_rejected(path, 'external approval pin', **pins)
+            load.assert_called_once_with(path, require_approval=True)
+
+    def test_workflow_capture_rejects_external_pins(self):
+        for pins in ({'approved_public_commit': self.commit},
+                     {'approved_manifest_sha256': 'f' * 64}):
+            with self.subTest(pins=pins), mock.patch.object(
+                    signed_smoke.installed, 'capture_live_installed_smoke') as live:
+                with self.assertRaisesRegex(
+                        signed_smoke.SignedInstallSmokeError, 'external approval pin'):
+                    signed_smoke.record_live_evidence(
+                        self.root / signed_smoke.EVIDENCE_NAME,
+                        **self._inputs(), **pins)
+                live.assert_not_called()
+                self.assertEqual(self.log.read_bytes(), b'pass')
+
+    def test_record_cli_requires_pins_only_in_manual_mode(self):
+        command = ['record', *self._cli_inputs(), '--output', 'smoke.json']
+        manual = ['--signing-manifest', 'SIGNING-MANIFEST.json']
+        workflow = ['--repository', 'autodesa/easysort',
+                    '--source-commit', self.commit, '--run-id', '123',
+                    '--run-attempt', '2']
+        commit = ['--approved-public-commit', self.commit]
+        digest = ['--approved-manifest-sha256', 'f' * 64]
+        for options in (manual, manual + commit, manual + digest,
+                        workflow + commit, workflow + digest):
+            with self.subTest(options=options), self.assertRaises(SystemExit):
+                signed_smoke.parse_args(command + options)
+
+    def test_manual_capture_rejects_approval_only_manifest(self):
+        self._assert_capture_rejected(self._manifest(), 'WACK')
+
+    def test_manual_build_rejects_approval_only_manifest(self):
+        with ExitStack() as stack:
+            for patch in self._patches():
+                stack.enter_context(patch)
+            with self.assertRaisesRegex(
+                    signed_smoke.SignedInstallSmokeError, 'MSIX bytes differ'):
+                signed_smoke.build_evidence(**self._manual_inputs(self._manifest()))
+
+    def test_manual_capture_rejects_substituted_signed_msix(self):
+        path = self._manifest()
+        self._record_wack(path)
+        self.signed.write_bytes(b'substitute')
+        self._assert_capture_rejected(path, 'MSIX bytes differ')
+
+    def test_manual_capture_rejects_mismatched_public_commit(self):
+        path = self._manifest()
+        self._record_wack(path)
+        self._assert_capture_rejected(
+            path, 'signed package source revision', commit='b' * 40)
+
+    def test_manual_capture_rejects_mismatched_public_repository(self):
+        path = self._manifest()
+        self._record_wack(path)
+        self._assert_capture_rejected(
+            path, 'signed package source revision', repository='other/easysort')
+
+    def test_manual_capture_rejects_failed_unsigned_verification(self):
+        path = self._manifest()
+        self._record_wack(path)
+        self._assert_capture_rejected(
+            path, 'Strict roundtrip failed',
+            unsigned_error=signed_smoke.sign_msix.SigningError(
+                'Strict roundtrip failed'))
+
+    def test_manual_capture_rejects_failed_signed_derivation(self):
+        path = self._manifest()
+        self._record_wack(path)
+        self._assert_capture_rejected(
+            path, 'Derivation failed',
+            derivation_error=signed_smoke.sign_msix.SigningError('Derivation failed'))
+
+    def test_manual_capture_rejects_failed_live_signature(self):
+        path = self._manifest()
+        self._record_wack(path)
+        self._assert_capture_rejected(
+            path, 'SignTool failed',
+            signature_error=signed_smoke.sign_msix.SigningError('SignTool failed'))
+
+    def test_manual_capture_rejects_unapproved_or_replaced_input(self):
+        path = self._manifest(approve=False)
+        value = json.loads(path.read_text(encoding='utf-8'))
+        digest = signing_manifest.pre_signing_sha256(value)
+        command = ['record', *self._cli_inputs(),
+                   '--signing-manifest', str(path),
+                   '--approved-public-commit', self.commit,
+                   '--approved-manifest-sha256', digest,
+                   '--output', str(self.root / signed_smoke.EVIDENCE_NAME)]
+        with mock.patch.object(
+                signed_smoke.installed, 'capture_live_installed_smoke') as live:
+            self.assertEqual(signed_smoke.main(command), 1)
+            signing_manifest.record_approval(
+                path, approved_public_commit=self.commit,
+                approved_manifest_sha256=digest)
+            self._record_wack(path)
+            original = path.read_bytes()
+            collision = command.copy()
+            collision[collision.index('--smoke-log') + 1] = str(path)
+            self.assertEqual(signed_smoke.main(collision), 1)
+            self.assertEqual(path.read_bytes(), original)
+            self.log.unlink()
+            self.unsigned.write_bytes(b'substitute')
+            self.assertEqual(signed_smoke.main(command), 1)
+            live.assert_not_called()
+
+    def test_workflow_verify_requires_matching_explicit_identity(self):
+        evidence = self.root / signed_smoke.EVIDENCE_NAME
+        command = [
+            'verify', '--evidence', str(evidence), *self._cli_inputs(),
+            '--repository', 'autodesa/easysort', '--source-commit', self.commit,
+            '--run-id', '123', '--run-attempt', '2',
+        ]
+        with ExitStack() as stack:
+            for patch in self._patches():
+                stack.enter_context(patch)
+            actual = signed_smoke.record_evidence(evidence, **self._inputs())
+            self.assertNotIn('execution', actual)
+            self.assertEqual(actual['workflow'], {
+                'repository': 'autodesa/easysort', 'source_commit': self.commit,
+                'workflow_run_id': 123, 'workflow_run_attempt': 2,
+            })
+            self.assertEqual(signed_smoke.main(command), 0)
+            command[-1] = '3'
+            self.assertEqual(signed_smoke.main(command), 1)
+        with self.assertRaises(SystemExit):
+            signed_smoke.parse_args(command[:-2])
+        with self.assertRaises(SystemExit):
+            signed_smoke.parse_args(
+                [*command, '--signing-manifest', 'SIGNING-MANIFEST.json'])
 
     def test_final_signed_evidence_is_hash_and_source_bound(self):
         patches = self._patches()
