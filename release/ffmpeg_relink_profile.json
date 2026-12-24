@@ -74,7 +74,17 @@
           "size": 126127,
           "sha256": "7bc0a37d270ba8f170b26d8fb50f2d0e15c2303ce19d63225efab0689c426865"
         }
-      ]
+      ],
+      "ca_bundle": {
+        "package": "ca-certificates",
+        "version": "20240203",
+        "deb_filename": "pool/main/c/ca-certificates/ca-certificates_20240203_all.deb",
+        "deb_sha256": "641de77d8f142cfd62a1a6f964ba67b20754d3337c480efb529d086075a06c9a",
+        "deb_size": 159378,
+        "path": "release/ubuntu-snapshot-ca-certificates.crt",
+        "sha256": "6d84ab71cb726c0641b0af84303c316e3fa50db941dc8507d09045eb2fa5d238",
+        "size": 219342
+      }
     },
     "reviewed_packages": {
       "binutils-mingw-w64-x86-64": "2.41.90.20240122-1ubuntu1+11.4",
@@ -171,9 +181,9 @@
       {
         "path": "docker/Dockerfile",
         "old": "FROM ubuntu:24.04",
-        "new": "FROM docker.io/library/ubuntu:24.04@sha256:77eb101c607d6e3d4f5ad0c8a02c2136c689b98aba1f359e6502ba517e5c57ec\n\nRUN \\\n  printf '%s\\n' \\\n    'Types: deb' \\\n    'URIs: https://snapshot.ubuntu.com/ubuntu/20261114T180000Z/' \\\n    'Suites: noble noble-updates noble-backports noble-security' \\\n    'Components: main universe restricted multiverse' \\\n    'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \\\n    > /etc/apt/sources.list.d/ubuntu.sources \\\n  && printf '%s\\n' \\\n    'APT::Update::Error-Mode \"any\";' \\\n    'Acquire::Retries \"3\";' \\\n    > /etc/apt/apt.conf.d/99easysort-snapshot",
+        "new": "FROM docker.io/library/ubuntu:24.04@sha256:77eb101c607d6e3d4f5ad0c8a02c2136c689b98aba1f359e6502ba517e5c57ec\nCOPY ca-certificates.crt /etc/ssl/certs/ca-certificates.crt\n\nRUN \\\n  printf '%s\\n' \\\n    'Types: deb' \\\n    'URIs: https://snapshot.ubuntu.com/ubuntu/20261114T180000Z/' \\\n    'Suites: noble noble-updates noble-backports noble-security' \\\n    'Components: main universe restricted multiverse' \\\n    'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \\\n    > /etc/apt/sources.list.d/ubuntu.sources \\\n  && printf '%s\\n' \\\n    'APT::Update::Error-Mode \"any\";' \\\n    'Acquire::Retries \"3\";' \\\n    > /etc/apt/apt.conf.d/99easysort-snapshot",
         "expected_count": 1,
-        "reason": "Bind the Linux amd64 build base to the reviewed Ubuntu 24.04 OCI manifest and replace every live apt source before the first update with the reviewed immutable Ubuntu snapshot."
+        "reason": "Pin the reviewed Ubuntu 24.04 Linux amd64 image, bootstrap HTTPS trust with the pinned CA bundle, and replace every live apt source with the reviewed immutable Ubuntu snapshot before the first update."
       },
       {
         "path": "make_mingw.sh",

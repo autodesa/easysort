@@ -12,19 +12,27 @@ Partner Center secrets.
 
 ## Same-run evidence chain
 
+Each handoff uses an Actions cache keyed by
+`easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-<name>`.
+Reusable workflows share the caller's run ID and attempt. Producers save
+immediately, before local cleanup. Consumers require the exact key and fail
+on a miss. Rerun the complete chain when a fresh attempt needs earlier
+outputs. The material caches keep their independent, input-based keys.
+
 1. The reusable FFmpeg workflow prepares the exact `store-no-heif`
    corresponding-source bundle from `requirements-windows-store.lock`.
-2. Linux rebuilds the reviewed OpenCV FFmpeg relinking target; Windows loads
-   the replacement DLL and performs the video smoke test.
+2. Linux rebuilds the reviewed OpenCV FFmpeg relinking target and saves
+   `ffmpeg-relink-build`. Windows restores it, loads the replacement DLL
+   and performs the video smoke test.
 3. Final, build, input, smoke, DLL, and nested-source evidence are verified
-   again in their upload layout.
-4. `tools/store_candidate_handoff.py` inventories every artifact file and
+   again in their handoff layout.
+4. `tools/store_candidate_handoff.py` inventories every evidence file and
    binds the hashes to the repository, source commit, GitHub workflow run id,
    and run attempt. Its fixed `STORE-CANDIDATE-HANDOFF.json` is included in the
-   `ffmpeg-relink-evidence` artifact.
+   `ffmpeg-relink-evidence` cache.
 5. In parallel, the PDFium workflow produces `pdfium-immutable-rebuild-evidence`
-   with `PDFIUM-REBUILD-HANDOFF.json`. The Windows consumer downloads both
-   named artifacts from the current run, verifies their contents and checks
+   with `PDFIUM-REBUILD-HANDOFF.json`. The Windows consumer restores both
+   named evidence caches, verifies their contents and checks
    the repository, commit, run ID and run attempt against its own environment.
    It copies the FFmpeg source bundle, attaches the PDFium materials,
    replaces the wheel's PDFium DLL with the verified rebuild, and runs the
@@ -70,14 +78,16 @@ the check pass by omitting required source material. Verified same-run native
 handoff directories and staging copies are removed once their only consumers
 finish. The verified unpacked layout remains only through the development
 package-context smoke and is then removed. The two development MSIX files and
-package-context smoke records are first retained in the separate
-`EasySort-Store-development-installed-smoke-evidence` artifact; after that
-upload, their large local MSIX copies are deleted and the protected candidate
-artifact carries only the complete `dist/EasySort` tree, the pinned VCLibs
-Appx, and disk-budget diagnostics.
+package-context smoke records go into the separate
+`EasySort-Store-development-installed-smoke-evidence` cache before Windows
+deletes the large local MSIX copies. The
+`EasySort-Store-development-candidate-do-not-submit` cache carries only the
+complete `dist/EasySort` tree, the pinned VCLibs Appx, and disk-budget
+diagnostics. The `EasySort-Store-profile-Windows-x64-wheelhouse` cache
+holds the Store wheels, fixed CPython archive, transfer hashes and metadata.
 
 A changed, missing, added, renamed, linked, cross-run, cross-commit, standard-
-profile, or unresolved FFmpeg artifact stops the consumer. The handoff is an
+profile, or unresolved FFmpeg evidence set stops the consumer. The handoff is an
 integrity/provenance control; it is not a signature and does not replace the
 protected final signing process.
 
@@ -85,6 +95,161 @@ Both `prepare-store-review-candidate.yml` and `protected-store-release.yml`
 set `use_resolved_ffmpeg_evidence` and `use_resolved_pdfium_evidence` to
 `true`. A pull request or standalone run of `test-store-profile-windows.yml`
 leaves both inputs false and the corresponding rebuild blockers unresolved.
+
+## Joined run export
+
+Only `prepare-store-review-candidate.yml` runs `export-run-evidence` after
+all three producer jobs finish, including on failure. Only this job has
+`contents: write` and `actions: write`. It restores the six sets above and
+the optional `pdfium-gn-gen-failure-log`. The job summary and draft release
+notes show each set's presence or absence and size. The exporter saves
+partial evidence first, then fails if any successful producer is missing its
+normal output. A failure-only GN log is never required.
+
+The draft tag is `store-evidence-run-<run_id>-<run_attempt>`. The exporter
+can replace a matching draft and stops if the release has been published.
+After all assets upload, it attempts to delete caches for that run ID across
+all attempts. Cleanup warnings appear in the summary. Unused entries expire
+after seven days and can be evicted earlier under the 10 GB repository limit.
+The cache API cannot download the archives. Standalone, pull-request and
+protected runs have no draft exporter. Their run caches may need separate
+cleanup once all consumers have finished.
+
+**Never dispatch a new joined run until the previous export has finished
+and the cache list API confirms its run caches are gone.** Check for other
+leftovers too, since eviction can remove evidence still needed in a job.
+
+## Coordinator retrieval and cleanup
+
+Use one Bash session from a checkout of the run's head commit with
+authenticated `gh`, `jq`, GNU coreutils and `unzip`. Keep each attempt
+separate. Start with an unused
+`~/workspace/easysort-evidence/store-candidate-<run_id>-<attempt>/` directory.
+
+1. List the draft's assets via the API. Check the notes against the Actions
+   run, including the attempt, head SHA and expected sets. Use the release
+   list so drafts are visible to an authorized account.
+
+   ```bash
+   set -euo pipefail
+   export LC_ALL=C
+   repo=autodesa/sort_photos_ai
+   read -rp 'Run ID and attempt, separated by a space > ' run_id attempt
+   [[ $run_id =~ ^[1-9][0-9]*$ && $attempt =~ ^[1-9][0-9]*$ ]]
+   tag="store-evidence-run-$run_id-$attempt"
+   root="$HOME/workspace/easysort-evidence/store-candidate-$run_id-$attempt"
+   mkdir -p "$HOME/workspace/easysort-evidence"
+   mkdir "$root" "$root/assets"
+   release_id=$(gh api --paginate "repos/$repo/releases?per_page=100" |
+     jq -ers --arg tag "$tag" '[.[][] | select(.tag_name == $tag)] |
+       select(length == 1 and .[0].draft == true) | .[0].id')
+   release="repos/$repo/releases/$release_id"
+   gh api "$release" --jq .body
+   gh api --paginate "$release/assets?per_page=100" \
+     --jq '.[] | [.id, .name, .size] | @tsv' | tee "$root/assets.tsv"
+   ```
+
+2. Download every asset, including `SHA256SUMS.txt`, by its asset ID.
+
+   ```bash
+   while IFS=$'\t' read -r id name size; do
+     [[ $name == SHA256SUMS.txt || $name =~ ^[a-zA-Z0-9-]+\.zip(\.part[0-9]{2})?$ ]]
+     gh api -H 'Accept: application/octet-stream' \
+       "repos/$repo/releases/assets/$id" > "$root/assets/$name"
+     [[ $(stat -c %s "$root/assets/$name") == "$size" ]]
+   done < "$root/assets.tsv"
+   ```
+
+3. Verify that the manifest covers every payload and check the hashes
+   **before** reassembly. Stop on any discrepancy and preserve the draft.
+   An empty manifest with no payloads means there is no evidence to audit.
+
+   ```bash
+   (
+     cd "$root/assets"
+     [[ -f SHA256SUMS.txt ]]
+     listed=$(awk '$2 != "SHA256SUMS.txt" {print $2}' ../assets.tsv | sort)
+     hashed=$(awk '{print $2}' SHA256SUMS.txt | sort)
+     [[ $listed == "$hashed" ]]
+     if [[ -s SHA256SUMS.txt ]]; then
+       sha256sum --check --strict SHA256SUMS.txt
+     fi
+   )
+   ```
+
+4. Reassemble ZIPs over 1,900,000,000 bytes in numeric order starting at
+   `.part00`. Extract each set into its own directory to preserve the
+   handoff roots and avoid collisions between sets.
+
+   ```bash
+   (
+     cd "$root/assets"
+     shopt -s nullglob
+     for first in *.zip.part00; do
+       zip=${first%.part00}
+       cat "$zip".part[0-9][0-9] > "$zip"
+     done
+     for zip in *.zip; do
+       unzip -q "$zip" -d "$root/${zip%.zip}"
+     done
+   )
+   ```
+
+5. Run the usual local verifications against the matching source revision.
+   For a complete run, start with these checks. For a failed run, verify
+   available sets and retain the failure diagnostics. Missing evidence
+   cannot satisfy a gate.
+
+   ```bash
+   sha=$(git rev-parse HEAD)
+   ffmpeg="$root/ffmpeg-relink-evidence"
+   pdfium="$root/pdfium-immutable-rebuild-evidence"
+   python tools/store_candidate_handoff.py verify --artifact-root "$ffmpeg" \
+     --repository "$repo" --source-commit "$sha" --run-id "$run_id" \
+     --run-attempt "$attempt" --evidence "$ffmpeg/STORE-CANDIDATE-HANDOFF.json"
+   python tools/rebuild_pdfium_pinned.py verify-handoff --root "$pdfium"
+   jq -e --arg repo "$repo" --arg sha "$sha" --argjson id "$run_id" \
+     --argjson attempt "$attempt" '.repository == $repo and .source_commit == $sha
+       and .workflow_run_id == $id and .workflow_run_attempt == $attempt' \
+     "$pdfium/PDFIUM-REBUILD-HANDOFF.json"
+   for set_dir in EasySort-Store-profile-Windows-x64-wheelhouse \
+                  EasySort-Store-development-installed-smoke-evidence; do
+     # Read both Windows and Unix line endings without editing the sidecars.
+     (cd "$root/$set_dir" && cat *.sha256 | tr -d '\r' | sha256sum --check --strict -)
+   done
+   ```
+
+   Check the candidate's `dist/EasySort/BUILD-INFO.txt` against both
+   handoffs and repeat the source, binary, SBOM and
+   [installed-smoke checks](../packaging/msix/VALIDATION.md). Keep all
+   manual and [readiness gates](RELEASE_READINESS.md) in force.
+
+6. After verification and local retention, confirm that the same release
+   is still a draft, then delete only that draft by ID. Never publish it.
+
+   ```bash
+   gh api "$release" | jq -e --arg tag "$tag" '.draft == true and .tag_name == $tag' &&
+     gh api --method DELETE "$release"
+   ```
+
+7. List all `easysort-run-*` caches. If any remain, confirm their runs
+   have finished and their evidence is safe. Delete only the reviewed
+   leftover IDs, then repeat the list until it is empty. Leave material
+   caches and active runs untouched.
+
+   ```bash
+   while true; do
+     gh api --paginate "repos/$repo/actions/caches?per_page=100" \
+       --jq '.actions_caches[] | select(.key | startswith("easysort-run-")) | [.id, .key] | @tsv' \
+       > "$root/caches.tsv"
+     [[ -s "$root/caches.tsv" ]] || break
+     cat "$root/caches.tsv"
+     read -rp 'Confirmed leftover ID to delete, or Enter to stop > ' cache_id
+     [[ -n $cache_id ]] || break
+     cut -f1 "$root/caches.tsv" | grep -Fx -- "$cache_id"
+     gh api --method DELETE "repos/$repo/actions/caches/$cache_id"
+   done
+   ```
 
 ## Deliberate release boundary
 
@@ -100,7 +265,7 @@ installed. Neither may be uploaded to Partner Center. This workflow never:
 - marks legal, patent, privacy, commercial, or Partner Center review complete;
 - uses the official publisher key, timestamps a package, submits, or publishes
   an MSIX; or
-- treats a 14-day GitHub Actions artifact as public corresponding-source
+- treats an Actions cache or draft release as public corresponding-source
   availability.
 
 The strict public-release roundtrip is a separate protected operation. It
@@ -114,7 +279,7 @@ candidate cannot be relabeled as final test evidence or submission approval.
 
 `.github/workflows/protected-store-release.yml` automates the remaining
 machine work but deliberately stops before submission. It first invokes the
-same-run FFmpeg, PDFium and Store-candidate workflows. The candidate artifact
+same-run FFmpeg, PDFium and Store-candidate workflows. The candidate cache
 must retain the complete `dist/EasySort` tree; selected evidence files or a
 development MSIX alone are not accepted as the strict release input.
 
@@ -123,8 +288,9 @@ Its final job targets a self-hosted Windows x64 runner in the
 outside the repository with required reviewers. The self-hosted runner must
 use GitHub Actions Runner `2.327.1` or newer because every official JavaScript
 action in the workflow is pinned to its reviewed Node.js 24 release. Update the
-runner before dispatching the protected workflow; GitHub-hosted jobs are
-updated by GitHub. Configure the Environment with:
+runner before dispatching the protected workflow. Ensure GNU tar and zstd
+are on the self-hosted runner's `PATH` for cross-OS cache support. GitHub
+updates the hosted runners. Configure the Environment with:
 
 - `EASYSORT_STORE_ASSETS_DIRECTORY`, pointing to the reviewed five final PNG
   files on the protected runner;
@@ -141,8 +307,8 @@ protection or required reviewer is not equivalent to that review.
 
 After Environment approval, the job performs this fail-closed sequence:
 
-1. download only the current workflow run's candidate, fixed CPython runtime,
-   and Store wheelhouse artifacts; verify both transfer SHA-256 sidecars,
+1. restore the candidate and wheelhouse caches for this exact run and attempt,
+   including the fixed CPython runtime, verify both transfer SHA-256 sidecars,
    verify the runtime against the committed complete-file manifest and
    python.org metadata, verify the wheel set against the committed Store lock,
    and install the protected job's Python dependencies offline with hashes;
@@ -190,7 +356,7 @@ Promotion is transactional for `BUILD-INFO.txt` and the SPDX document. It
 rolls both back if SBOM regeneration or strict verification fails. The tool
 has no option to approve a legal, privacy, patent, commercial, or Store gate.
 
-The resulting artifact is named
+This separate protected workflow still uploads the final Actions artifact
 `EasySort-protected-store-submission-and-test-evidence-manual-submission-required`.
 The workflow
 contains no Partner Center credential or upload call and does not create a
@@ -221,5 +387,5 @@ that proves all of the following for the exact submitted binary:
   applicable LGPL and third-party condition.
 
 Until those checks and the manual legal gate exist, the MSIX builder continues
-to require the in-package materials. A temporary workflow artifact or a URL
-placeholder is never accepted as an external-source substitute.
+to require the in-package materials. Temporary caches, draft releases,
+workflow artifacts and URL placeholders cannot satisfy that requirement.

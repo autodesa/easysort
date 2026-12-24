@@ -93,8 +93,10 @@ tax profile**で支払先口座と税務profileも作成・検証します。銀
 Store署名について追加の固定費を0円にできます。ただし、保護workflowのうち
 FFmpeg、PDFium、Store候補の前段jobはGitHub-hosted Ubuntu/Windows runnerで、
 self-hostedなのは最後の保護Windows jobだけです。privateのまま実行するとActions
-minutesを消費する可能性があります。また約850 MiB以上のActions artifactを扱うため、
-保存量・保存期間によってartifact/cache保存料金が発生する可能性があります。
+minutesを消費する可能性があります。前段job間の証跡はrun IDと試行番号で区別した
+Actions cacheで受け渡し、候補検証workflowでは一時的なdraft Releaseに書き出します。
+最終保護jobの出力には引き続きActions artifactを使用するため、保存量・保存期間に
+よっては料金が発生する可能性があります。
 [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 で使用量を確認し、不要な一時artifactは証跡をReleaseと手元へ保存した後、保存期間を
 必要最小限にします。電気代、事業確認、税務、専門家確認の費用も別です。
@@ -154,13 +156,13 @@ privateからpublicへ変更する前に、現在のファイルだけでなく*
 
 | 用途 | 使用するURLの例 |
 |---|---|
-| 公開リポジトリ | `https://github.com/autodesa/sort_photos_ai` |
-| 固定リリース | `https://github.com/autodesa/sort_photos_ai/releases/tag/v1.0.0` |
-| タグの参照ページ | `https://github.com/autodesa/sort_photos_ai/tree/v1.0.0` |
-| GitHub Pagesトップ | `https://autodesa.github.io/sort_photos_ai/` |
-| EULA | `https://autodesa.github.io/sort_photos_ai/store-eula/` |
-| Privacy Policy | `https://autodesa.github.io/sort_photos_ai/privacy/` |
-| Support | `https://autodesa.github.io/sort_photos_ai/support/` |
+| 公開リポジトリ | `https://github.com/autodesa/easysort` |
+| 固定リリース | `https://github.com/autodesa/easysort/releases/tag/v1.0.0` |
+| タグの参照ページ | `https://github.com/autodesa/easysort/tree/v1.0.0` |
+| GitHub Pagesトップ | `https://autodesa.github.io/easysort/` |
+| EULA | `https://autodesa.github.io/easysort/store-eula/` |
+| Privacy Policy | `https://autodesa.github.io/easysort/privacy/` |
+| Support | `https://autodesa.github.io/easysort/support/` |
 
 上記のPages URLは予定例であり、現時点で公開済みとは限りません。このURL構成を
 使う場合は、まずリポジトリ直下の`STORE_EULA.md`と`PRIVACY.md`に残る公開Issueの
@@ -169,7 +171,7 @@ privateからpublicへ変更する前に、現在のファイルだけでなく*
 `docs/privacy/index.md`、`docs/support/index.md`を作り、EULAとPrivacyの内容を
 リポジトリ直下の原本と一致させます。原本をそのまま別階層へコピーすると
 `LICENSE`等の相対リンクが壊れるため、Pages側では`relative_url`または
-`/sort_photos_ai/...`から始まるproject内URLへ直します。リポジトリをpublicに
+`/easysort/...`から始まるproject内URLへ直します。リポジトリをpublicに
 した後、GitHubの
 **Settings → Pages → Build and deployment → Deploy from a branch**で`main`の
 `/docs`を選んで保存します。生成された実URLを確認してからPartner Centerへ
@@ -287,9 +289,15 @@ gh workflow run protected-store-release.yml --ref v1.0.0
 タグの40文字コミットIDと一致することを確認します。既定branchに新しいcommitが
 あるという理由だけで、そちらの成果物を混ぜません。
 
-1. `.github/workflows/prepare-store-review-candidate.yml`を対象タグ/refから手動実行する。
+1. 前回の候補検証のexport jobが完了し、対応する`easysort-run-*` cacheが
+   API一覧から消えたことを確認してから、
+   `.github/workflows/prepare-store-review-candidate.yml`を対象タグ/refから手動実行する。
 2. 同一runの`STORE-CANDIDATE-HANDOFF.json`、Store wheelhouse、FFmpeg/PDFium証跡、
    development candidateがすべて成功したことを確認する。
+   [証跡の取得・削除手順](docs/STORE_RELEASE_ORCHESTRATION.md#coordinator-retrieval-and-cleanup)
+   に従い、`store-evidence-run-<run_id>-<run_attempt>`の全assetを取得する。
+   `SHA256SUMS.txt`と手元の証跡を検証し、一時draftを削除してcacheの残存を確認する。
+   このdraftは公開しない。
 3. URL、Company情報、最終画像、自己署名テスト証明書を準備する。
 4. `.github/workflows/protected-store-release.yml`を、保護Environmentの承認付きで
    実行する。
@@ -423,7 +431,7 @@ Supportページには、最低限次の内容を書きます。`{{PRIVATE_SUPPO
 > ログを添付する前に、氏名、住所、ファイル名、フォルダパスなどを削除してください。
 > 通常の回答目安と、問い合わせデータの削除依頼方法をここに記載します。
 
-候補URLは`https://autodesa.github.io/sort_photos_ai/support/`です。Partner Centerへ
+候補URLは`https://autodesa.github.io/easysort/support/`です。Partner Centerへ
 入力する前に、ログアウトしたブラウザで開けることを確認します。
 
 ### ローカル処理を確認する方法

@@ -37,6 +37,7 @@ try:
         prepare_third_party_sources,
         prepare_windows_wheelhouse,
         release_integrity,
+        source_repository,
     )
 except ImportError:  # Direct execution as ``python tools/build_spdx_sbom.py``.
     import audit_windows_binaries  # type: ignore[no-redef]
@@ -44,6 +45,7 @@ except ImportError:  # Direct execution as ``python tools/build_spdx_sbom.py``.
     import prepare_third_party_sources  # type: ignore[no-redef]
     import prepare_windows_wheelhouse  # type: ignore[no-redef]
     import release_integrity  # type: ignore[no-redef]
+    import source_repository  # type: ignore[no-redef]
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -196,7 +198,7 @@ def _commit_created(project_root: Path, commit: str) -> str:
 
 def _validate_build_info(
         bundle: Path, lock_path: Path, wheelhouse_manifest_path: Path,
-        project_root: Path) -> tuple[dict[str, str], str]:
+        project_root: Path) -> tuple[str, str, str]:
     try:
         info = release_integrity.read_build_info(bundle / 'BUILD-INFO.txt')
     except release_integrity.ReleaseIntegrityError as exc:
@@ -213,13 +215,15 @@ def _validate_build_info(
                 f'BUILD-INFO {name} must be exactly {expected!r}.')
     if info.get('Dependency-Lock-SHA256', '').casefold() != sha256_file(lock_path):
         raise SbomError('BUILD-INFO dependency lock digest does not match.')
-    repository = info.get('Source-Repository', '')
-    if (not repository.startswith('https://') or any(
-            char.isspace() for char in repository)):
-        raise SbomError('BUILD-INFO Source-Repository must be an HTTPS URL.')
+    try:
+        repository_path = source_repository.github_repository_path(
+            info.get('Source-Repository', ''))
+    except ValueError as exc:
+        raise SbomError(
+            f'Invalid BUILD-INFO Source-Repository: {exc}') from exc
     commit = info.get('Source-Commit', '').casefold()
     created = _commit_created(project_root, commit)
-    return info, created
+    return repository_path, commit, created
 
 
 def _validate_wheels(
@@ -418,6 +422,15 @@ def _validate_binary_inventory(
     verified_relink: dict | None = None
     verified_pdfium: dict | None = None
     observed_pdfium_roles: set[str] = set()
+    verified_build_tools: dict[str, dict] = {}
+    observed_build_tools: set[str] = set()
+    if (bundle / audit_windows_binaries.PDFIUM_DEPS_PATH).exists():
+        try:
+            verified_build_tools = (
+                audit_windows_binaries.verified_pdfium_build_tool_origins(
+                    bundle, None, known_sources))
+        except audit_windows_binaries.BinaryAuditError as exc:
+            raise SbomError(str(exc)) from exc
     transformed_records = [
         item for item in entries
         if isinstance(item, dict)
@@ -469,7 +482,8 @@ def _validate_binary_inventory(
         if origin_type not in {
                 'distribution', 'python-runtime', 'pyinstaller-application',
                 'verified-relink-evidence',
-                'verified-pdfium-rebuild-evidence'}:
+                'verified-pdfium-rebuild-evidence',
+                'verified-pdfium-build-tool'}:
             raise SbomError(f'Binary origin type is invalid: {relative}')
         if (folded
                 == audit_windows_binaries.PDFIUM_RUNTIME_PATH.as_posix().casefold()
@@ -623,6 +637,18 @@ def _validate_binary_inventory(
                     'Verified PDFium rebuild origin does not match its nested '
                     f'evidence: {relative}')
             observed_pdfium_roles.add(expected_role)
+        elif origin_type == 'verified-pdfium-build-tool':
+            if (origin != verified_build_tools.get(folded)
+                    or digest != origin.get('sha256')
+                    or size != origin.get('size')):
+                raise SbomError(
+                    'Verified PDFium build-tool origin does not match its '
+                    f'nested evidence: {relative}')
+            observed_build_tools.add(folded)
+    if (verified_build_tools
+            and observed_build_tools != set(verified_build_tools)):
+        raise SbomError(
+            'Binary inventory omits one or more verified PDFium build tools.')
     if sorted(actual, key=lambda value: value['path'].casefold()) != sorted(
             expected_files, key=lambda value: value['path'].casefold()):
         raise SbomError(
@@ -750,11 +776,8 @@ def render_sbom(
     inventory = _validate_binary_inventory(
         bundle, binary_inventory_path, wheels, source_records,
         require_pdfium_rebuild=require_pdfium_rebuild)
-    build_info, created = _validate_build_info(
+    repository_path, commit, created = _validate_build_info(
         bundle, lock_path, wheelhouse_manifest_path, project_root.resolve())
-    commit = build_info['Source-Commit'].casefold()
-    repository = build_info['Source-Repository'].rstrip('/')
-    repository_vcs = repository if repository.endswith('.git') else repository + '.git'
     vclibs_origins = [
         item['origin'] for item in inventory['binaries']
         if item['origin'].get('store_transform') is not None
@@ -794,7 +817,8 @@ def render_sbom(
         'SPDXID': root_id,
         'name': 'EasySort',
         'versionInfo': commit,
-        'downloadLocation': f'git+{repository_vcs}@{commit}',
+        'downloadLocation': (
+            f'git+https://github.com/{repository_path}.git@{commit}'),
         'filesAnalyzed': False,
         'licenseConcluded': 'NOASSERTION',
         'licenseDeclared': 'GPL-3.0-or-later',
@@ -804,7 +828,7 @@ def render_sbom(
             'referenceCategory': 'PACKAGE-MANAGER',
             'referenceType': 'purl',
             'referenceLocator': (
-                'pkg:github/autodesa/sort_photos_ai@' + commit),
+                f'pkg:github/{repository_path.lower()}@{commit}'),
         }],
     }]
     relationships: list[dict[str, str]] = [{

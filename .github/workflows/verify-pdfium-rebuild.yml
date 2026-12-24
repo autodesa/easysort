@@ -58,6 +58,61 @@ jobs:
           version-sdk: 28000
           features: OptionId.WindowsDesktopDebuggers,OptionId.DesktopCPPx64
 
+      # The canonical Git archives are byte-pinned, and the bytes a
+      # git/gzip pair mints depend on that pair: the runner image's
+      # bundled Git for Windows (git 2.56.x with MSYS2 gzip 1.14) mints
+      # different bytes than the reviewed pins, and the toolchain that
+      # produced the pins (the publisher's WSL git/gzip) is not on the
+      # runner.  Mint the archives with a hash-pinned PortableGit
+      # instead: Git for Windows v2.46.2.windows.1 ships git 2.46.2
+      # and GNU gzip 1.13, a pair verified on 2026-12-20 to reproduce
+      # every pinned archive byte-for-byte (the deps inventory, the
+      # root archive, and the third-party Git sources).  The installer
+      # is verified against the SHA-256 recorded here before anything
+      # from it runs, and the extracted tool versions are asserted
+      # before the pair is put at the front of PATH for later steps.
+      # The step also pins core.eol=lf for every later Git call in
+      # this job: a Windows Git defaults core.eol to native (CRLF),
+      # and `git archive` applies that default to repositories whose
+      # .gitattributes mark text files (third_party/dragonbox/src is
+      # one), which changes the archived bytes.  The pins were minted
+      # with LF endings; without this setting 28 of 29 archives match
+      # and dragonbox alone differs (verified locally 2026-12-20).
+      - name: Provision the pinned Git archive minting toolchain
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $installer = Join-Path $env:RUNNER_TEMP "PortableGit-2.46.2-64-bit.7z.exe"
+          Invoke-WebRequest `
+            -Uri "https://github.com/git-for-windows/git/releases/download/v2.46.2.windows.1/PortableGit-2.46.2-64-bit.7z.exe" `
+            -OutFile $installer
+          $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne "58ae5c1a27d3f9ce8518c1a187860973cfa4dd604f518350e84f7baf418fc9fa") {
+            throw "The pinned PortableGit installer did not match its recorded SHA-256."
+          }
+          $mintGit = Join-Path $env:RUNNER_TEMP "easysort-minting-git"
+          & $installer "-o$mintGit" -y | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            throw "The pinned PortableGit installer could not be extracted."
+          }
+          $gitVersion = & (Join-Path $mintGit "cmd\git.exe") --version
+          $gzipVersion = & (Join-Path $mintGit "usr\bin\gzip.exe") --version |
+            Select-Object -First 1
+          if ($gitVersion -ne "git version 2.46.2.windows.1" `
+              -or $gzipVersion -ne "gzip 1.13") {
+            throw "The minting toolchain versions differ from the reviewed pair."
+          }
+          (Join-Path $mintGit "cmd") |
+            Out-File -LiteralPath $env:GITHUB_PATH -Encoding utf8 -Append
+          (Join-Path $mintGit "usr\bin") |
+            Out-File -LiteralPath $env:GITHUB_PATH -Encoding utf8 -Append
+          "GIT_CONFIG_COUNT=1" |
+            Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+          "GIT_CONFIG_KEY_0=core.eol" |
+            Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+          "GIT_CONFIG_VALUE_0=lf" |
+            Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+
       - name: Acquire and offline-verify every immutable material
         shell: pwsh
         run: |
@@ -98,6 +153,7 @@ jobs:
           }
 
       - name: Rebuild, load-test, and bind the final DLL
+        id: rebuild
         shell: pwsh
         run: |
           & $env:PDFIUM_PYTHON tools/rebuild_pdfium_pinned.py build `
@@ -110,6 +166,37 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "The immutable PDFium build or PDF load smoke test failed."
           }
+
+      - name: Show the last 120 lines of gn-gen.log
+        id: gn_log
+        if: failure() && steps.rebuild.outcome == 'failure'
+        shell: pwsh
+        run: |
+          $log = 'build/pdfium-handoff/pdfium-rebuild/gn-gen.log'
+          if (Test-Path -LiteralPath $log -PathType Leaf) {
+            "path=$log" >> $env:GITHUB_OUTPUT
+            Get-Content -LiteralPath $log -Tail 120 | ForEach-Object { "GN | $_" }
+          } else {
+            Write-Warning "No GN log found at $log"
+          }
+
+      - name: Check GN generation failure log
+        if: failure() && steps.rebuild.outcome == 'failure' && steps.gn_log.outputs.path != ''
+        shell: pwsh
+        env:
+          GN_LOG: ${{ steps.gn_log.outputs.path }}
+        run: |
+          if (-not (Test-Path -LiteralPath $env:GN_LOG -PathType Leaf)) {
+            throw "Missing GN failure log: $env:GN_LOG"
+          }
+
+      - name: Save GN generation failure log
+        if: failure() && steps.rebuild.outcome == 'failure' && steps.gn_log.outputs.path != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-pdfium-gn-gen-failure-log
+          path: ${{ steps.gn_log.outputs.path }}
+          enableCrossOsArchive: true
 
       - name: Seal and reverify the Store handoff
         shell: pwsh
@@ -129,11 +216,18 @@ jobs:
             throw "The PDFium same-run handoff failed offline verification."
           }
 
-      - name: Upload immutable rebuild and source-material evidence
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Stage immutable rebuild and source-material evidence at the intake path
+        shell: pwsh
+        run: |
+          $root = "build/pdfium-handoff"
+          if (-not (Test-Path -LiteralPath "$root/PDFIUM-REBUILD-HANDOFF.json" -PathType Leaf)) {
+            throw "Missing sealed PDFium evidence: $root"
+          }
+          Move-Item -LiteralPath $root -Destination "build/resolved-pdfium-evidence"
+
+      - name: Save immutable rebuild and source-material evidence
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: pdfium-immutable-rebuild-evidence
-          path: build/pdfium-handoff
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 14
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-pdfium-immutable-rebuild-evidence
+          path: build/resolved-pdfium-evidence
+          enableCrossOsArchive: true

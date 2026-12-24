@@ -14,6 +14,7 @@ set "BUILD_PYTHON=%BUILD_ENV%\Scripts\python.exe"
 set "RUNTIME_CACHE=%~dp0.release-cache\python"
 set "WHEELHOUSE=%~dp0.windows-wheelhouse"
 set "SOURCE_COMMIT="
+set "SOURCE_REPOSITORY="
 
 if not exist "%~dp0requirements.txt" goto missing_files
 if not exist "%~dp0requirements-build.txt" goto missing_files
@@ -30,6 +31,7 @@ if not exist "%~dp0USER_GUIDE.ja.md" goto missing_files
 if not exist "%~dp0USER_GUIDE.zh-CN.md" goto missing_files
 if not exist "%~dp0tests\fixtures\pdfium-smoke.pdf" goto missing_files
 if not exist "%~dp0tools\build_compliance.py" goto missing_files
+if not exist "%~dp0tools\source_repository.py" goto missing_files
 if not exist "%~dp0tools\prepare_third_party_sources.py" goto missing_files
 if not exist "%~dp0tools\prepare_pydantic_cargo_sources.py" goto missing_files
 if not exist "%~dp0tools\prepare_windows_python_runtime.py" goto missing_files
@@ -51,6 +53,8 @@ if not defined SOURCE_COMMIT goto source_metadata_missing
 
 where py.exe >nul 2>nul
 if errorlevel 1 goto python_missing
+for /f "delims=" %%I in ('git remote get-url origin ^| py.exe -3 tools\source_repository.py') do set "SOURCE_REPOSITORY=%%I"
+if not defined SOURCE_REPOSITORY goto source_metadata_missing
 py.exe -3 "%~dp0tools\prepare_windows_python_runtime.py" --output "%~dp0.python-runtime" --cache "%RUNTIME_CACHE%"
 if errorlevel 1 goto runtime_failed
 
@@ -141,9 +145,9 @@ if not defined LOCK_SHA256 goto build_failed
 >> "%BUILD_INFO%" echo License: GPL-3.0-or-later
 >> "%BUILD_INFO%" echo Build-Profile: standard
 >> "%BUILD_INFO%" echo Source-Commit: %SOURCE_COMMIT%
->> "%BUILD_INFO%" echo Source-Repository: https://github.com/autodesa/sort_photos_ai
->> "%BUILD_INFO%" echo Source-Tree: https://github.com/autodesa/sort_photos_ai/tree/%SOURCE_COMMIT%
->> "%BUILD_INFO%" echo Source-Archive-URL: https://github.com/autodesa/sort_photos_ai/archive/%SOURCE_COMMIT%.zip
+>> "%BUILD_INFO%" echo Source-Repository: %SOURCE_REPOSITORY%
+>> "%BUILD_INFO%" echo Source-Tree: %SOURCE_REPOSITORY%/tree/%SOURCE_COMMIT%
+>> "%BUILD_INFO%" echo Source-Archive-URL: %SOURCE_REPOSITORY%/archive/%SOURCE_COMMIT%.zip
 >> "%BUILD_INFO%" echo Application-Source-Archive-In-Package: EasySort-Source.zip
 >> "%BUILD_INFO%" echo Dependency-Lock: requirements-windows.lock
 >> "%BUILD_INFO%" echo Dependency-Lock-SHA256: %LOCK_SHA256%

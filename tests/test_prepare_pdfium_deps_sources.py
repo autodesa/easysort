@@ -681,6 +681,113 @@ class MaterialBundleTests(unittest.TestCase):
                 (main / pdfium_bundle.CONFIG_NAME).read_bytes(),
                 config.read_bytes())
 
+    def _prepare_unresolved_attachment(self, root: Path):
+        config, binary_audit, recursive, git_root, binary_root, main = (
+            self._fixture(root))
+        pdfium_bundle.prepare_attachment(
+            config, main, recursive, git_root, binary_root,
+            binary_audit=binary_audit)
+        return config, binary_audit, main
+
+    def _prepare_resolved_attachment(self, root: Path):
+        config, binary_audit, main = self._prepare_unresolved_attachment(root)
+        manifest = main / 'manifest.json'
+        generated = json.loads(manifest.read_text(encoding='utf-8'))
+        blockers = generated['release_blockers']
+        deps = next(item for item in blockers
+                    if item['id'] == 'pdfium-deps-source-bundle-incomplete')
+        deps['resolved'] = True
+        blockers.append({
+            'id': 'pdfium-rebuilt-binary-not-integrated',
+            'resolved': True,
+            'description': 'Verified the packaged PDFium rebuild.',
+        })
+        manifest.write_text(json.dumps(generated), encoding='utf-8')
+        return config, binary_audit, main
+
+    def test_attachment_accepts_jointly_resolved_pdfium_blockers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config, binary_audit, main = self._prepare_resolved_attachment(
+                Path(temporary))
+            pdfium_bundle.verify_attachment(
+                config, main, binary_audit=binary_audit)
+            with self.assertRaisesRegex(
+                    pdfium_sources.PdfiumDepsError, 'must keep.*unresolved'):
+                pdfium_sources.verify_main_fail_closed(
+                    pdfium_sources.load_config(config), main / 'manifest.json')
+
+    def test_attachment_rejects_invalid_pdfium_blockers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config, binary_audit, main = self._prepare_resolved_attachment(
+                Path(temporary))
+            manifest = main / 'manifest.json'
+            original = manifest.read_text(encoding='utf-8')
+            deps_id = 'pdfium-deps-source-bundle-incomplete'
+            rebuild_id = 'pdfium-rebuilt-binary-not-integrated'
+            for blocker_id, states in (
+                    (rebuild_id, [False]), (rebuild_id, []),
+                    (rebuild_id, [True, True]), (rebuild_id, [1]),
+                    (deps_id, []), (deps_id, [False, True]), (deps_id, [0])):
+                with self.subTest(blocker_id=blocker_id, states=states):
+                    generated = json.loads(original)
+                    blockers = generated['release_blockers']
+                    entry = next(item for item in blockers
+                                 if item['id'] == blocker_id)
+                    blockers.remove(entry)
+                    blockers.extend(dict(entry, resolved=state)
+                                    for state in states)
+                    manifest.write_text(
+                        json.dumps(generated), encoding='utf-8')
+                    with self.assertRaises(pdfium_bundle.PdfiumBundleError):
+                        pdfium_bundle.verify_attachment(
+                            config, main, binary_audit=binary_audit)
+
+    def test_attachment_rejects_invalid_rebuild_with_unresolved_deps(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config, binary_audit, main = self._prepare_unresolved_attachment(
+                Path(temporary))
+            manifest = main / 'manifest.json'
+            original = manifest.read_text(encoding='utf-8')
+            for states in ([True], [True, True], [1], [False, False], [0]):
+                with self.subTest(states=states):
+                    generated = json.loads(original)
+                    generated['release_blockers'].extend({
+                        'id': pdfium_bundle.REBUILD_BLOCKER_ID,
+                        'resolved': state,
+                    } for state in states)
+                    manifest.write_text(
+                        json.dumps(generated), encoding='utf-8')
+                    with self.assertRaises(pdfium_bundle.PdfiumBundleError):
+                        pdfium_bundle.verify_attachment(
+                            config, main, binary_audit=binary_audit)
+
+    def test_attachment_accepts_jointly_unresolved_pdfium_blockers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config, binary_audit, main = self._prepare_unresolved_attachment(
+                Path(temporary))
+            manifest = main / 'manifest.json'
+            generated = json.loads(manifest.read_text(encoding='utf-8'))
+            generated['release_blockers'].append({
+                'id': pdfium_bundle.REBUILD_BLOCKER_ID,
+                'resolved': False,
+            })
+            manifest.write_text(json.dumps(generated), encoding='utf-8')
+            pdfium_bundle.verify_attachment(
+                config, main, binary_audit=binary_audit)
+
+    def test_resolved_attachment_still_requires_the_parent_pin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            config, binary_audit, main = self._prepare_resolved_attachment(
+                Path(temporary))
+            manifest = main / 'manifest.json'
+            generated = json.loads(manifest.read_text(encoding='utf-8'))
+            generated['git_sources'][0]['commit'] = 'f' * 40
+            manifest.write_text(json.dumps(generated), encoding='utf-8')
+            with self.assertRaisesRegex(
+                    pdfium_bundle.PdfiumBundleError, 'does not pin'):
+                pdfium_bundle.verify_attachment(
+                    config, main, binary_audit=binary_audit)
+
     def test_attachment_rejects_changed_or_unexpected_materials(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -6,6 +6,9 @@ import hashlib
 import io
 import json
 import lzma
+import os
+import shutil
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -49,6 +52,83 @@ def minimal_deb(copyright_data: bytes) -> bytes:
         + ar_member('debian-binary', b'2.0\n')
         + ar_member('control.tar.gz', control_buffer.getvalue())
         + ar_member('data.tar.gz', data_buffer.getvalue()))
+
+
+class SourceDownloadTests(unittest.TestCase):
+    def setUp(self):
+        self.script = (
+            archive_tool.PROJECT_ROOT / 'tools'
+            / 'collect_ffmpeg_toolchain_archive.sh').read_text(
+                encoding='utf-8')
+        start = '  source_map=/output/metadata/source-packages.tsv\n'
+        end = '  cat "$source_map_fragments"/*.tsv > "$source_map"\n'
+        self.assertIn(start, self.script)
+        self.assertIn(end, self.script)
+        self.block = self.script[self.script.index(start):self.script.index(end)]
+
+    def test_collector_waits_for_recorded_worker_pids(self):
+        self.assertNotIn('wait -n', self.script)
+        self.assertIn('worker_pids=()', self.block)
+        self.assertIn('worker_pids+=("$!")', self.block)
+        self.assertIn('local pid="${worker_pids[0]}" status=0', self.block)
+        self.assertIn('wait "$pid" || status=$?', self.block)
+        self.assertNotRegex(self.block, r'(?m)^\s*wait\s*$')
+        self.assertIn('if [[ $status -ne 0 ]]; then', self.block)
+        self.assertIn('exit "$status"', self.block)
+
+    def _simulate_source_downloads(self, failing_spec):
+        prelude = '''
+          shopt -s nullglob
+          tab="\t"
+          source_specs="$PWD/specs.tsv"
+          EASYSORT_DOWNLOAD_JOBS=6
+          failing_spec="$1"
+          apt-get() {
+            local spec="${!#}"
+            if [[ "$spec" == "$failing_spec" ]]; then
+              return 3
+            fi
+            : > "${spec/=/_}.dsc"
+            sleep 0.01
+            return 0
+          }
+        '''
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
+            root = Path(temporary)
+            (root / 'metadata').mkdir()
+            (root / 'sources').mkdir()
+            (root / 'specs.tsv').write_text(
+                ''.join(f'pkg{i}\t1\n' for i in range(1, 191)),
+                encoding='utf-8')
+            block = self.block.replace('/output', temporary)
+
+            # Give the collector a clean fixed path without deleting prior data.
+            fragments = Path('/tmp/easysort-source-map')
+            previous = root / 'previous'
+            restore = fragments.exists() or fragments.is_symlink()
+            if restore:
+                fragments.rename(previous)
+            try:
+                result = subprocess.run(
+                    ['bash', '-euc', prelude + block, 'bash', failing_spec],
+                    cwd=root, capture_output=True, text=True, check=False)
+                return result, len(list(fragments.glob('*.tsv')))
+            finally:
+                if fragments.exists():
+                    fragments.rename(root / 'fragments')
+                if restore:
+                    previous.rename(fragments)
+
+    @unittest.skipUnless(os.name != 'nt' and shutil.which('bash'),
+                         'requires Bash on a non-Windows platform')
+    def test_parallel_source_downloads(self):
+        with self.subTest(case='all succeed'):
+            result, count = self._simulate_source_downloads('')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(count, 190)
+        with self.subTest(case='worker 100 fails'):
+            result, _ = self._simulate_source_downloads('pkg100=1')
+            self.assertEqual(result.returncode, 3, result.stderr)
 
 
 class OfflineArchiveTests(unittest.TestCase):

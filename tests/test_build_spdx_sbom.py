@@ -29,10 +29,12 @@ def pe_bytes(marker: bytes = b'test') -> bytes:
 
 
 class SbomFixture:
-    def __init__(self, root: Path, project_root: Path, commit: str):
+    def __init__(
+            self, root: Path, project_root: Path, commit: str, repository: str):
         self.root = root
         self.project_root = project_root
         self.commit = commit
+        self.repository = repository
         self.bundle = root / 'bundle'
         self.bundle.mkdir()
         self.trusted = root / 'trusted-sources.json'
@@ -166,7 +168,7 @@ class SbomFixture:
             'License: GPL-3.0-or-later\n'
             'Build-Profile: store-no-heif\n'
             f'Source-Commit: {self.commit}\n'
-            'Source-Repository: https://github.com/autodesa/sort_photos_ai\n'
+            f'Source-Repository: {self.repository}\n'
             f'Dependency-Lock: {lock.name}\n'
             f'Dependency-Lock-SHA256: '
             f'{build_spdx_sbom.sha256_file(lock)}\n'
@@ -194,8 +196,60 @@ class SpdxSbomTests(unittest.TestCase):
             check=True, capture_output=True, text=True,
             encoding='utf-8').stdout.strip().casefold()
 
-    def make_fixture(self, root: Path) -> SbomFixture:
-        return SbomFixture(root, self.project_root, self.commit)
+    def make_fixture(
+            self, root: Path,
+            repository: str = 'https://github.com/autodesa/easysort',
+    ) -> SbomFixture:
+        return SbomFixture(root, self.project_root, self.commit, repository)
+
+    def assert_root_provenance(self, repository: str, expected_path: str):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary), repository)
+            fixture.build()
+            document = json.loads(fixture.output.read_text(encoding='utf-8'))
+        root = next(
+            package for package in document['packages']
+            if package['name'] == 'EasySort')
+        self.assertEqual(
+            root['downloadLocation'],
+            f'git+https://github.com/{expected_path}.git@{self.commit}')
+        self.assertEqual(
+            [ref['referenceLocator'] for ref in root['externalRefs']
+             if ref['referenceType'] == 'purl'],
+            [f'pkg:github/{expected_path.lower()}@{self.commit}'])
+
+    def test_root_provenance_uses_private_repository(self):
+        self.assert_root_provenance(
+            'https://github.com/autodesa/sort_photos_ai',
+            'autodesa/sort_photos_ai')
+
+    def test_root_provenance_uses_public_repository(self):
+        self.assert_root_provenance(
+            'https://github.com/autodesa/easysort', 'autodesa/easysort')
+
+    def test_root_provenance_normalizes_github_url(self):
+        self.assert_root_provenance(
+            'https://github.com/Example-Org/My.Repo.git/',
+            'Example-Org/My.Repo')
+
+    def test_invalid_source_repository_is_rejected(self):
+        for repository in (
+                'http://github.com/owner/repo',
+                'git@github.com:owner/repo.git',
+                'https://github.com.example.org/owner/repo',
+                'https://github.com/owner',
+                'https://github.com//repo',
+                'https://github.com/owner/.git',
+                'https://github.com/owner/repo/tree/main',
+                'https://github.com/owner/repo?ref=main',
+                'https://github.com/owner/repo#readme'):
+            with (
+                    self.subTest(repository=repository),
+                    tempfile.TemporaryDirectory() as temporary):
+                fixture = self.make_fixture(Path(temporary), repository)
+                with self.assertRaisesRegex(
+                        build_spdx_sbom.SbomError, 'Source-Repository'):
+                    fixture.build()
 
     def test_build_is_deterministic_and_offline_verifiable(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -502,6 +556,81 @@ class SpdxSbomTests(unittest.TestCase):
                     fixture.bundle, inventory_path, wheels, sources,
                     require_pdfium_rebuild=True)
             self.assertEqual(result['binary_count'], 3)
+
+    def test_invalid_pdfium_attachment_fails_even_without_tool_entries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            (fixture.bundle / 'Third-Party Sources' / 'pdfium-deps').mkdir()
+            with self.assertRaisesRegex(
+                    build_spdx_sbom.SbomError,
+                    'PDFium build-tool evidence cannot support'):
+                fixture.build()
+
+    def test_verified_pdfium_build_tool_must_match_and_keep_its_origin(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            fixture = self.make_fixture(Path(temporary))
+            audit = build_spdx_sbom.audit_windows_binaries
+            tool = (
+                fixture.bundle / 'Third-Party Sources' / 'pdfium-deps'
+                / 'binary-materials' / 'pdfium-gcs-clang-format.exe')
+            tool.parent.mkdir(parents=True)
+            tool.write_bytes(pe_bytes(b'clang-format'))
+            relative = tool.relative_to(fixture.bundle).as_posix()
+            origin = {
+                'type': 'verified-pdfium-build-tool',
+                'name': 'gcs:win-format',
+                'material_id': 'gcs:win-format',
+                'archive_filename': tool.name,
+                'sha256': build_spdx_sbom.sha256_file(tool),
+                'size': tool.stat().st_size,
+                'source_ids': ['demo-source'],
+            }
+            entry = {
+                'path': relative,
+                'filename': tool.name,
+                'size': origin['size'],
+                'sha256': origin['sha256'],
+                'origin': origin,
+            }
+            path = fixture.bundle / build_spdx_sbom.BINARY_INVENTORY_NAME
+            inventory = json.loads(path.read_text(encoding='utf-8'))
+            inventory['binaries'].append(entry)
+            inventory['binary_count'] = len(inventory['binaries'])
+            path.write_text(json.dumps(inventory), encoding='utf-8')
+            with mock.patch.object(
+                    audit, 'verified_pdfium_build_tool_origins',
+                    return_value={relative.casefold(): origin}) as verify:
+                fixture.build()
+                verify.assert_called_once_with(
+                    fixture.bundle.resolve(), None, {'demo-source'})
+                document = json.loads(
+                    fixture.output.read_text(encoding='utf-8'))
+                record = next(
+                    item for item in document['files']
+                    if item['fileName'] == './' + relative)
+                self.assertEqual(
+                    json.loads(record['comment'])['origin'], origin)
+
+                for change in (
+                        {'sha256': 'f' * 64},
+                        {'size': origin['size'] + 1},
+                        {'origin': {**origin, 'material_id': 'changed'}}):
+                    with self.subTest(change=change):
+                        inventory['binaries'][-1] = {**entry, **change}
+                        path.write_text(
+                            json.dumps(inventory), encoding='utf-8')
+                        with self.assertRaisesRegex(
+                                build_spdx_sbom.SbomError,
+                                'Verified PDFium build-tool origin'):
+                            fixture.build()
+
+                inventory['binaries'][-1] = {
+                    **entry, 'origin': inventory['binaries'][0]['origin']}
+                path.write_text(json.dumps(inventory), encoding='utf-8')
+                with self.assertRaisesRegex(
+                        build_spdx_sbom.SbomError,
+                        'omits one or more verified PDFium build tools'):
+                    fixture.build()
 
     def test_python_runtime_artifact_and_pe_provenance_are_preserved(self):
         with tempfile.TemporaryDirectory() as temporary:

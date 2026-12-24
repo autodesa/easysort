@@ -16,12 +16,14 @@ set "RUNTIME_CACHE=%RELEASE_CACHE%\python"
 set "VCLIBS_FRAMEWORK=%RELEASE_CACHE%\vclibs\Microsoft.VCLibs.x64.14.00.Desktop.appx"
 set "EASYSORT_BUILD_PROFILE=store-no-heif"
 set "SOURCE_COMMIT="
+set "SOURCE_REPOSITORY="
 
 if not exist "requirements-windows-store.lock" goto missing_files
 if not exist "requirements-store.txt" goto missing_files
 if not exist "requirements-build.txt" goto missing_files
 if not exist "EasySortStore.spec" goto missing_files
 if not exist "tools\verify_store_profile.py" goto missing_files
+if not exist "tools\source_repository.py" goto missing_files
 if not exist "tools\audit_local_network_policy.py" goto missing_files
 if not exist "tools\prepare_windows_wheelhouse.py" goto missing_files
 if not exist "tools\prepare_third_party_sources.py" goto missing_files
@@ -47,6 +49,8 @@ if not defined SOURCE_COMMIT goto source_metadata_missing
 
 where py.exe >nul 2>nul
 if errorlevel 1 goto python_missing
+for /f "delims=" %%I in ('git remote get-url origin ^| py.exe -3 tools\source_repository.py') do set "SOURCE_REPOSITORY=%%I"
+if not defined SOURCE_REPOSITORY goto source_metadata_missing
 py.exe -3 tools\prepare_windows_python_runtime.py --output "%~dp0.python-runtime" --cache "%RUNTIME_CACHE%"
 if errorlevel 1 goto runtime_failed
 
@@ -148,8 +152,9 @@ if not defined THIRD_PARTY_NOTICES_SHA256 goto compliance_missing
 >> "%BUNDLE%\BUILD-INFO.txt" echo License: GPL-3.0-or-later
 >> "%BUNDLE%\BUILD-INFO.txt" echo Build-Profile: store-no-heif
 >> "%BUNDLE%\BUILD-INFO.txt" echo Source-Commit: %SOURCE_COMMIT%
->> "%BUNDLE%\BUILD-INFO.txt" echo Source-Repository: https://github.com/autodesa/sort_photos_ai
->> "%BUNDLE%\BUILD-INFO.txt" echo Source-Tree: https://github.com/autodesa/sort_photos_ai/tree/%SOURCE_COMMIT%
+>> "%BUNDLE%\BUILD-INFO.txt" echo Source-Repository: %SOURCE_REPOSITORY%
+>> "%BUNDLE%\BUILD-INFO.txt" echo Source-Tree: %SOURCE_REPOSITORY%/tree/%SOURCE_COMMIT%
+>> "%BUNDLE%\BUILD-INFO.txt" echo Source-Archive-URL: %SOURCE_REPOSITORY%/archive/%SOURCE_COMMIT%.zip
 >> "%BUNDLE%\BUILD-INFO.txt" echo Application-Source-Archive-In-Package: EasySort-Source.zip
 >> "%BUNDLE%\BUILD-INFO.txt" echo Dependency-Lock: requirements-windows-store.lock
 >> "%BUNDLE%\BUILD-INFO.txt" echo Dependency-Lock-SHA256: %LOCK_SHA256%

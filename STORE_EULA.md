@@ -59,14 +59,14 @@ The package contains source-identification information in `BUILD-INFO.txt` and
 `SOURCE_CODE.md`. The matching EasySort application source is also available
 from:
 
-<https://github.com/autodesa/sort_photos_ai>
+<https://github.com/autodesa/easysort>
 
 The publisher must keep the exact source and other materials required by the
 licenses of bundled copyleft components available with each public binary
 release. If the source identified by the package cannot be accessed, contact
 the publisher through:
 
-<https://github.com/autodesa/sort_photos_ai/issues>
+<https://github.com/autodesa/easysort/issues>
 
 Do not include private files, logs, file paths, or other personal information
 in a public issue.

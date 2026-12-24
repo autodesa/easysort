@@ -4289,6 +4289,8 @@ def publish_classification(db, client, model, path, source, dest, st, content_ha
 
 def run(client, model, model_identity, paths, dest, db, taxonomy,
         pdf_taxonomy=None, folder_language=DEFAULT_FOLDER_LANGUAGE):
+    # Callers may pass an 8.3 alias, so use one canonical spelling for stored targets.
+    dest = dest.resolve()
     folder_language = validate_folder_language(folder_language)
     photo_tree, photo_hash = taxonomy
     profiles = {

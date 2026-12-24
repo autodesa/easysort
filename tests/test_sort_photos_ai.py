@@ -2807,7 +2807,7 @@ class PdfPreviewTests(unittest.TestCase):
 class RunTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve()
         self.source = self.root / 'source'
         self.dest = self.root / 'dest'
         self.source.mkdir()
@@ -2850,6 +2850,36 @@ class RunTests(unittest.TestCase):
                               (str(path.resolve()),)).fetchall()
         finally:
             db.close()
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows 8.3 path aliases')
+    def test_windows_run_keeps_long_destination_when_second_batch_uses_short_name(self):
+        short_root = Path(self.temporary.name)
+        if short_root == self.root:
+            self.skipTest('the temporary directory has no 8.3 alias')
+        client = FakeClient()
+        self.assertEqual(self.run_batch(client)['copied'], 1)
+
+        second = self.source / 'red.jpg'
+        Image.new('RGB', (12, 8), 'red').save(second)
+        output = io.StringIO()
+        db = app.db_open(self.dest)
+        try:
+            with redirect_stdout(output):
+                result = app.run(
+                    client, 'vision', 'vision@sha-a', [second], short_root / 'dest',
+                    db, self.taxonomy, folder_language='ja')
+        finally:
+            db.close()
+
+        self.assertEqual(result['copied'], 1)
+        self.assertEqual(result['failed'], 0)
+        [row] = self.processed_rows(second)
+        expected = self.dest / app.year_of(second)[0] / '写真' / '景色' / '未分類'
+        self.assertEqual(Path(row['target']).parent, expected)
+        # The copy message is relative to the directory printed in the results path.
+        lines = output.getvalue().splitlines()
+        self.assertIn(f'[1/1] {second.name} -> {expected.relative_to(self.dest)}', lines)
+        self.assertIn(f'Results: {self.dest / "results.csv"}', lines)
 
     def test_pdf_with_two_purposes_is_copied_and_exported_under_both_paths(self):
         document = self.source / 'moving-contract-and-invoice.pdf'
@@ -5073,7 +5103,7 @@ class MainTests(unittest.TestCase):
 
     def test_video_run_adds_missing_config_and_exports_both_video_placements(self):
         with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
+            root = Path(temporary).resolve()
             source = root / 'source'
             source.mkdir()
             dest = root / 'dest'
@@ -5128,7 +5158,7 @@ class MainTests(unittest.TestCase):
         }
         for language, (documents, contracts, housing) in cases.items():
             with self.subTest(language=language), tempfile.TemporaryDirectory() as temporary:
-                source = Path(temporary)
+                source = Path(temporary).resolve()
                 dest = source / 'sorted'
                 pdf = source / 'lease.pdf'
                 write_pdf(pdf)

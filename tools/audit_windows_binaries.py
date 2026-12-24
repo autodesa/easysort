@@ -69,6 +69,9 @@ RELINK_BINARY_PATH = (
     / ffmpeg_relink.ATTACHMENT_DIR_NAME
     / ffmpeg_relink.ATTACHMENT_FILENAMES['rebuilt'])
 PDFIUM_RUNTIME_PATH = rebuild_pdfium_pinned.BUNDLE_DLL_PATH
+PDFIUM_DEPS_PATH = (
+    PurePosixPath('Third-Party Sources')
+    / prepare_pdfium_material_bundle.ATTACHMENT_DIR)
 PDFIUM_ATTACHMENT_PATH = (
     PurePosixPath('Third-Party Sources')
     / rebuild_pdfium_pinned.ARTIFACT_DIR
@@ -88,6 +91,16 @@ PACKAGED_NUMPY_POLICY = 'windows_numpy_toolchain.json'
 
 class BinaryAuditError(RuntimeError):
     """The binary inventory or its trusted mapping is invalid."""
+
+
+class _MissingPdfiumBuildTools(BinaryAuditError):
+    """Keep verified origins for an incomplete development inventory."""
+
+    def __init__(self, missing: list[str], verified: dict[str, dict]):
+        super().__init__(
+            'PDFium build-tool binary inventory is incomplete: '
+            + ', '.join(sorted(missing)))
+        self.verified = verified
 
 
 def sha256_file(path: Path) -> str:
@@ -222,11 +235,14 @@ def load_policy(path: Path) -> dict:
     runtime_rules = policy.get('runtime_rules')
     relink_evidence = policy.get('verified_relink_evidence')
     pdfium_evidence = policy.get('verified_pdfium_rebuild_evidence')
+    pdfium_build_tools = policy.get('verified_pdfium_build_tools')
     if (not isinstance(applications, dict)
             or not isinstance(distributions, dict)
             or not isinstance(runtime_rules, list)
             or not isinstance(relink_evidence, dict)
-            or not isinstance(pdfium_evidence, dict)):
+            or not isinstance(pdfium_evidence, dict)
+            or not isinstance(pdfium_build_tools, list)
+            or not pdfium_build_tools):
         raise BinaryAuditError('Windows binary source map is incomplete.')
     for relative in applications:
         _safe_relative(relative, 'application executable path')
@@ -258,6 +274,35 @@ def load_policy(path: Path) -> dict:
             or pdfium_evidence.get('source_ids') != PDFIUM_SOURCE_IDS):
         raise BinaryAuditError(
             'Invalid verified PDFium rebuild-evidence mapping.')
+    tool_paths: set[str] = set()
+    tool_filenames: set[str] = set()
+    for entry in pdfium_build_tools:
+        if not isinstance(entry, dict):
+            raise BinaryAuditError(
+                'Invalid verified PDFium build-tool mapping.')
+        material_id = entry.get('material_id')
+        relative = entry.get('path')
+        filename = entry.get('archive_filename')
+        digest = entry.get('sha256')
+        size = entry.get('size')
+        source_ids = entry.get('source_ids')
+        if (not isinstance(material_id, str) or not material_id.strip()
+                or not isinstance(relative, str)
+                or relative != _safe_relative(relative, 'PDFium tool path')
+                or not filename or filename != PurePosixPath(relative).name
+                or not isinstance(digest, str)
+                or not re.fullmatch(r'[0-9a-f]{64}', digest)
+                or not isinstance(size, int) or isinstance(size, bool)
+                or size <= 0
+                or not isinstance(source_ids, list) or not source_ids
+                or any(not isinstance(value, str) or not value.strip()
+                       for value in source_ids)
+                or relative.casefold() in tool_paths
+                or filename.casefold() in tool_filenames):
+            raise BinaryAuditError(
+                'Invalid verified PDFium build-tool mapping.')
+        tool_paths.add(relative.casefold())
+        tool_filenames.add(filename.casefold())
     pdfium_distribution = distributions.get('pypdfium2')
     if (not isinstance(pdfium_distribution, dict)
             or pdfium_distribution.get('native_binary_origin')
@@ -405,6 +450,94 @@ def verified_pdfium_rebuild_origins(
             raise BinaryAuditError(
                 f'PDFium {role} DLL does not match the rebuilt output.')
         result[relative.casefold()] = {**common, 'role': role}
+    return result
+
+
+def pdfium_build_tool_pins() -> list[dict]:
+    """Select the standalone PEs from the audited PDFium DEPS materials."""
+    deps = rebuild_pdfium_pinned.deps
+    try:
+        config = deps.load_config(deps.DEFAULT_CONFIG)
+        material_audit = deps.load_binary_material_audit(
+            deps.DEFAULT_BINARY_AUDIT, config)
+        records = dict(deps._binary_material_records(config))
+    except deps.PdfiumDepsError as exc:
+        raise BinaryAuditError(
+            f'Cannot load PDFium build-tool pins: {exc}') from exc
+    pins = []
+    for material in material_audit['materials']:
+        if material['format'] != 'pe':
+            continue
+        record = records[material['id']]
+        pins.append({
+            'material_id': material['id'],
+            'archive_filename': record['archive_filename'],
+            'sha256': record['sha256'],
+            'size': record['size'],
+            'source_ids': [config['id']],
+        })
+    return sorted(pins, key=lambda pin: pin['archive_filename'])
+
+
+def verified_pdfium_build_tool_origins(
+        bundle: Path, policy: dict | None,
+        available_sources: set[str]) -> dict[str, dict]:
+    """Bind retained PDFium build tools to the exact verified attachment."""
+    materials = PDFIUM_DEPS_PATH / prepare_pdfium_material_bundle.BINARY_DIR
+    expected = {}
+    for pin in pdfium_build_tool_pins():
+        relative = (materials / pin['archive_filename']).as_posix()
+        expected[relative] = {**pin, 'path': relative}
+    if policy is not None:
+        entries = policy.get('verified_pdfium_build_tools')
+        if (not isinstance(entries, list) or len(entries) != len(expected)
+                or any(not isinstance(entry, dict)
+                       or not isinstance(entry.get('path'), str)
+                       or type(entry.get('size')) is not int
+                       for entry in entries)
+                or {entry['path']: entry for entry in entries} != expected):
+            raise BinaryAuditError(
+                'Verified PDFium build-tool policy does not match the '
+                'pinned binary materials.')
+
+    attachment = bundle / PDFIUM_DEPS_PATH
+    if not attachment.exists() and not attachment.is_symlink():
+        return {}
+    try:
+        prepare_pdfium_material_bundle.verify_attachment(
+            rebuild_pdfium_pinned.deps.DEFAULT_CONFIG, attachment.parent)
+    except prepare_pdfium_material_bundle.PdfiumBundleError as exc:
+        raise BinaryAuditError(
+            'PDFium build-tool evidence cannot support the binary inventory: '
+            f'{exc}') from exc
+
+    result = {}
+    missing = []
+    for relative, entry in expected.items():
+        mapped_sources, errors = _source_ids(
+            entry, available_sources, 'verified PDFium build tool')
+        if errors:
+            raise BinaryAuditError('; '.join(errors))
+        path = bundle / relative
+        if not path.exists() and not _is_link_or_junction(path):
+            missing.append(relative)
+            continue
+        if (not path.is_file() or _is_link_or_junction(path)
+                or path.stat().st_size != entry['size']
+                or sha256_file(path) != entry['sha256']):
+            raise BinaryAuditError(
+                f'PDFium build tool does not match its pin: {relative}')
+        result[relative.casefold()] = {
+            'type': 'verified-pdfium-build-tool',
+            'name': entry['material_id'],
+            'material_id': entry['material_id'],
+            'archive_filename': entry['archive_filename'],
+            'sha256': entry['sha256'],
+            'size': entry['size'],
+            'source_ids': mapped_sources,
+        }
+    if missing:
+        raise _MissingPdfiumBuildTools(missing, result)
     return result
 
 
@@ -962,6 +1095,13 @@ def audit(
     pdfium_origins = verified_pdfium_rebuild_origins(
         bundle, policy, source_ids)
     observed_pdfium_origins: set[str] = set()
+    try:
+        build_tool_origins = verified_pdfium_build_tool_origins(
+            bundle, policy, source_ids)
+    except _MissingPdfiumBuildTools as exc:
+        errors.append(str(exc))
+        build_tool_origins = exc.verified
+    observed_build_tools: set[str] = set()
     vclibs_origins = verified_vclibs_transform_origins(
         bundle, policy, source_ids, wheel_catalog, dependency_binding)
     runtime_used = False
@@ -995,6 +1135,16 @@ def audit(
         if pdfium_origin is not None:
             item['origin'] = dict(pdfium_origin)
             observed_pdfium_origins.add(relative.casefold())
+            continue
+
+        build_tool_origin = build_tool_origins.get(relative.casefold())
+        if build_tool_origin is not None:
+            if (item['sha256'] != build_tool_origin['sha256']
+                    or item['size'] != build_tool_origin['size']):
+                raise BinaryAuditError(
+                    f'PDFium build tool changed during the audit: {relative}')
+            item['origin'] = dict(build_tool_origin)
+            observed_build_tools.add(relative.casefold())
             continue
 
         vclibs_origin = vclibs_origins.get(relative.casefold())
@@ -1111,8 +1261,8 @@ def audit(
         item['origin'] = {}
         errors.append(
             f'{relative}: PE binary hash has no installed-wheel, Python-runtime, '
-            'or verified relink-evidence origin, or verified PDFium rebuild '
-            'origin')
+            'verified relink-evidence origin, verified PDFium rebuild origin, '
+            'or verified PDFium build-tool origin')
 
     expected_applications = set(application_entries)
     present_applications = {item['path'] for item in binaries} & expected_applications
@@ -1123,6 +1273,11 @@ def audit(
         missing = sorted(set(pdfium_origins) - observed_pdfium_origins)
         errors.append(
             'PDFium rebuilt binary inventory is incomplete: '
+            + ', '.join(missing))
+    if build_tool_origins and observed_build_tools != set(build_tool_origins):
+        missing = sorted(set(build_tool_origins) - observed_build_tools)
+        errors.append(
+            'PDFium build-tool binary inventory is incomplete: '
             + ', '.join(missing))
     if require_pdfium_rebuild and not pdfium_origins:
         errors.append(

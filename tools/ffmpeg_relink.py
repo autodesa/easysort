@@ -120,6 +120,60 @@ def _atomic_json(path: Path, value: dict) -> None:
         Path(temporary_name).unlink(missing_ok=True)
 
 
+def _repository_file(relative: PurePosixPath, label: str) -> Path:
+    path = PROJECT_ROOT.joinpath(*relative.parts)
+    try:
+        resolved = path.resolve(strict=True)
+        root = PROJECT_ROOT.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise RelinkError(f'{label} is missing or unsafe: {relative}') from exc
+    if (not resolved.is_relative_to(root)
+            or not _directory_chain_is_safe(path.parent)
+            or _is_link_or_reparse_point(path)
+            or not path.is_file()):
+        raise RelinkError(f'{label} is missing or unsafe: {relative}')
+    return path
+
+
+def _read_ca_bundle(snapshot: dict) -> bytes:
+    """Verify the exact bytes used to bootstrap apt's HTTPS trust store."""
+    bundle = snapshot.get('ca_bundle')
+    if (not isinstance(bundle, dict)
+            or set(bundle) != {
+                'package', 'version', 'deb_filename', 'deb_sha256',
+                'deb_size', 'path', 'sha256', 'size'}
+            or bundle['package'] != 'ca-certificates'
+            or bundle['version'] != '20240203'
+            or bundle['deb_filename'] != (
+                'pool/main/c/ca-certificates/ca-certificates_20240203_all.deb')
+            or any(not isinstance(bundle[key], str)
+                   or not HEX_SHA256.fullmatch(bundle[key])
+                   for key in ('deb_sha256', 'sha256'))
+            or any(type(bundle[key]) is not int or bundle[key] <= 0
+                   for key in ('deb_size', 'size'))
+            or not isinstance(bundle['path'], str)):
+        raise RelinkError('FFmpeg Ubuntu snapshot CA bundle pin is invalid.')
+    relative = PurePosixPath(bundle['path'])
+    if (len(relative.parts) < 2 or relative.parts[0] != 'release'
+            or relative.as_posix() != bundle['path']
+            or '..' in relative.parts
+            or any(part.endswith(' ') for part in relative.parts)
+            or any(char in bundle['path'] for char in ('\\', ':', '\0'))):
+        raise RelinkError('FFmpeg Ubuntu snapshot CA bundle path is unsafe.')
+    path = _repository_file(relative, 'FFmpeg Ubuntu snapshot CA bundle')
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise RelinkError(
+            'Cannot read FFmpeg Ubuntu snapshot CA bundle.') from exc
+    if (len(data) != bundle['size']
+            or hashlib.sha256(data).hexdigest() != bundle['sha256']):
+        raise RelinkError(
+            'FFmpeg Ubuntu snapshot CA bundle size or SHA-256 does not '
+            'match the profile.')
+    return data
+
+
 def load_profile(path: Path = DEFAULT_PROFILE) -> dict:
     profile = _load_json(path, 'FFmpeg relink profile')
     if profile.get('schema_version') != 1:
@@ -280,21 +334,7 @@ def load_profile(path: Path = DEFAULT_PROFILE) -> dict:
             or archive_policy['expected_source_package_count'] <= 0):
         raise RelinkError(
             'FFmpeg package-archive retention policy is incomplete.')
-    inventory_path = PROJECT_ROOT.joinpath(*inventory_file.parts)
-    try:
-        resolved_inventory_path = inventory_path.resolve(strict=True)
-        resolved_project_root = PROJECT_ROOT.resolve(strict=True)
-    except (OSError, RuntimeError) as exc:
-        raise RelinkError(
-            f'FFmpeg package inventory is missing or unsafe: '
-            f'{inventory_file.as_posix()}') from exc
-    if (not resolved_inventory_path.is_relative_to(resolved_project_root)
-            or not _directory_chain_is_safe(inventory_path.parent)
-            or _is_link_or_reparse_point(inventory_path)
-            or not inventory_path.is_file()):
-        raise RelinkError(
-            f'FFmpeg package inventory is missing or unsafe: '
-            f'{inventory_file.as_posix()}')
+    inventory_path = _repository_file(inventory_file, 'FFmpeg package inventory')
     try:
         inventory_bytes = inventory_path.read_bytes()
         inventory_text = inventory_bytes.decode('utf-8')
@@ -346,6 +386,7 @@ def load_profile(path: Path = DEFAULT_PROFILE) -> dict:
         raise RelinkError(
             'FFmpeg package/version and architecture/source inventories do '
             'not cover the same exact package set.')
+    _read_ca_bundle(snapshot)
     replacements = recipe.get('replacements', [])
     if not isinstance(replacements, list):
         raise RelinkError('Recipe replacements must be a list.')
@@ -789,6 +830,8 @@ def prepare_workspace(
         app = workspace / 'app'
         shutil.copytree(recipe_source, app)
         applied_replacements = apply_recipe_replacements(app, recipe)
+        ca_bundle = _read_ca_bundle(profile['build_environment']['apt_snapshot'])
+        (app / 'docker' / 'ca-certificates.crt').write_bytes(ca_bundle)
         for relative_text in recipe.get('required_files', []):
             relative = PurePosixPath(relative_text)
             path = app.joinpath(*relative.parts)

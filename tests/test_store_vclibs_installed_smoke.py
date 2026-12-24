@@ -294,7 +294,7 @@ class InstalledMsixVclibsSmokeTests(unittest.TestCase):
             'framework_package_full_name': self.framework_full_name,
             'live_capture': self.live_capture,
             'certificate_thumbprint': 'A' * 40,
-            'repository': 'autodesa/sort_photos_ai',
+            'repository': 'autodesa/easysort',
             'source_commit': COMMIT,
             'run_id': '42',
             'run_attempt': '3',

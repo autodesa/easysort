@@ -23,6 +23,7 @@ def write_pe(path: Path, payload: bytes) -> str:
 
 
 def complete_policy() -> dict:
+    policy = binary_audit.load_policy(binary_audit.DEFAULT_POLICY)
     return {
         'schema_version': 1,
         'target': {
@@ -55,7 +56,126 @@ def complete_policy() -> dict:
             'path': binary_audit.RELINK_BINARY_PATH.as_posix(),
             'source_ids': ['demo-source'],
         },
+        'verified_pdfium_build_tools': policy['verified_pdfium_build_tools'],
     }
+
+
+class PdfiumBuildToolTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.bundle = Path(temporary.name)
+        self.policy = complete_policy()
+        self.sources = {
+            'pyinstaller-source',
+            'pdfium-159.0.8149.0-windows-toolchained-deps',
+        }
+        write_pe(self.bundle / 'EasySort.exe', b'gui')
+        write_pe(self.bundle / 'EasySortWorker.exe', b'worker')
+        self.entries = self.policy['verified_pdfium_build_tools']
+        pins = []
+        for entry in self.entries:
+            path = self.bundle / entry['path']
+            entry['sha256'] = write_pe(path, entry['material_id'].encode())
+            entry['size'] = path.stat().st_size
+            pins.append({k: v for k, v in entry.items() if k != 'path'})
+        attachment = mock.patch.object(
+            binary_audit.prepare_pdfium_material_bundle,
+            'verify_attachment', return_value={})
+        self.verify_attachment = attachment.start()
+        self.addCleanup(attachment.stop)
+        tools = mock.patch.object(
+            binary_audit, 'pdfium_build_tool_pins', return_value=pins)
+        tools.start()
+        self.addCleanup(tools.stop)
+
+    def _audit(self) -> dict:
+        return binary_audit.audit(
+            self.bundle, self.policy, self.sources, {}, {})
+
+    def test_both_tools_have_exact_verified_origins(self):
+        self.entries.reverse()
+        result = self._audit()
+        self.verify_attachment.assert_called_once_with(
+            binary_audit.rebuild_pdfium_pinned.deps.DEFAULT_CONFIG,
+            self.bundle / 'Third-Party Sources')
+        self.assertTrue(result['complete'], result['errors'])
+        self.assertEqual(result['binary_count'], 4)
+        by_path = {item['path']: item for item in result['binaries']}
+        from_pins = binary_audit.verified_pdfium_build_tool_origins(
+            self.bundle, None, self.sources)
+        for entry in self.entries:
+            item = by_path[entry['path']]
+            self.assertEqual(item['sha256'], entry['sha256'])
+            self.assertEqual(item['size'], entry['size'])
+            self.assertEqual(
+                item['origin'], from_pins[entry['path'].casefold()])
+            self.assertEqual(item['origin'], {
+                'type': 'verified-pdfium-build-tool',
+                'name': entry['material_id'],
+                'material_id': entry['material_id'],
+                'archive_filename': entry['archive_filename'],
+                'sha256': entry['sha256'],
+                'size': entry['size'],
+                'source_ids': entry['source_ids'],
+            })
+
+    def test_changed_tool_bytes_with_original_size_are_rejected(self):
+        path = self.bundle / self.entries[0]['path']
+        data = path.read_bytes()
+        path.write_bytes(data[:-1] + b'!')
+        with self.assertRaises(binary_audit.BinaryAuditError):
+            self._audit()
+
+    def test_extra_pe_in_binary_materials_has_no_origin(self):
+        tool = self.bundle / self.entries[0]['path']
+        extra = tool.with_name('extra.exe')
+        extra.write_bytes(tool.read_bytes())
+        result = self._audit()
+        self.assertFalse(result['complete'])
+        relative = extra.relative_to(self.bundle).as_posix()
+        self.assertTrue(any(
+            relative in error and 'no installed-wheel' in error
+            and 'verified PDFium build-tool origin' in error
+            for error in result['errors']))
+
+    def test_missing_tool_leaves_the_inventory_incomplete(self):
+        missing = self.entries[1]['path']
+        (self.bundle / missing).unlink()
+        with self.assertRaises(binary_audit.BinaryAuditError):
+            binary_audit.verified_pdfium_build_tool_origins(
+                self.bundle, self.policy, self.sources)
+        result = self._audit()
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['errors'], [
+            f'PDFium build-tool binary inventory is incomplete: {missing}'])
+
+    def test_tool_cannot_be_counted_under_another_origin(self):
+        tool = self.entries[0]['path']
+        self.policy['application_executables'][tool] = {
+            'source_ids': ['pyinstaller-source']}
+        result = self._audit()
+        self.assertFalse(result['complete'])
+        self.assertIn(
+            'PDFium build-tool binary inventory is incomplete: '
+            + tool.casefold(), result['errors'])
+
+    def test_policy_must_match_the_exact_set_of_tool_pins(self):
+        first, second = self.entries
+        for entries in (
+                [first], [first, first], [first, second, first],
+                [first, {**second, 'sha256': '0' * 64}],
+                [first, {**second, 'material_id': first['material_id']}],
+                [first, {**second, 'source_ids': ['pyinstaller-source']}]):
+            with self.subTest(entries=entries):
+                self.policy['verified_pdfium_build_tools'] = entries
+                with self.assertRaises(binary_audit.BinaryAuditError):
+                    self._audit()
+
+    def test_unavailable_tool_source_is_rejected(self):
+        self.sources = {'pyinstaller-source'}
+        with self.assertRaises(binary_audit.BinaryAuditError):
+            self._audit()
 
 
 class BundleAuditTests(unittest.TestCase):
@@ -807,6 +927,53 @@ class PolicyTests(unittest.TestCase):
             policy['distributions']['pypdfium2']['native_binary_origin'],
             'verified-pdfium-rebuild')
         self.assertNotIn('pending', policy['distributions']['pypdfium2'])
+
+    def test_checked_in_policy_matches_both_pdfium_pe_materials(self):
+        policy = binary_audit.load_policy(binary_audit.DEFAULT_POLICY)
+        pins = binary_audit.pdfium_build_tool_pins()
+        sources = ['pdfium-159.0.8149.0-windows-toolchained-deps']
+        self.assertEqual(pins, [
+            {
+                'material_id': 'auxiliary:bootstrap-cipd-client-windows-amd64',
+                'archive_filename': 'cipd-client-windows-amd64.exe',
+                'sha256': '9c4873c55a480eced9309eb2567ad852'
+                          'cec72aa13eb7d348029584054075483a',
+                'size': 25724928,
+                'source_ids': sources,
+            },
+            {
+                'material_id': 'gcs:win-format',
+                'archive_filename': 'pdfium-gcs-clang-format.exe',
+                'sha256': 'ee7a1f89733de23daf8ee035f8aebafa'
+                          '52410c9f4dd1f05ee12a95ce517a0953',
+                'size': 3799552,
+                'source_ids': sources,
+            },
+        ])
+        prefix = 'Third-Party Sources/pdfium-deps/binary-materials/'
+        self.assertCountEqual(policy['verified_pdfium_build_tools'], [
+            {**pin, 'path': prefix + pin['archive_filename']} for pin in pins])
+
+    def test_policy_rejects_invalid_pdfium_build_tool_mappings(self):
+        policy = binary_audit.load_policy(binary_audit.DEFAULT_POLICY)
+        entry = policy['verified_pdfium_build_tools'][0]
+        same_name = {**entry, 'path': 'other/' + entry['archive_filename']}
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'policy.json'
+            for entries in (
+                    None, [], [None], [entry, entry], [entry, same_name],
+                    [{**entry, 'material_id': ''}],
+                    [{**entry, 'path': '../' + entry['path']}],
+                    [{**entry, 'archive_filename': 'other.exe'}],
+                    [{**entry, 'sha256': 'x' * 64}],
+                    [{**entry, 'size': True}], [{**entry, 'size': 0}],
+                    [{**entry, 'source_ids': []}],
+                    [{**entry, 'source_ids': [1]}]):
+                with self.subTest(entries=entries):
+                    policy['verified_pdfium_build_tools'] = entries
+                    path.write_text(json.dumps(policy), encoding='utf-8')
+                    with self.assertRaises(binary_audit.BinaryAuditError):
+                        binary_audit.load_policy(path)
 
     def test_build_target_must_match_exact_python_and_windows_x64(self):
         policy = complete_policy()

@@ -117,20 +117,22 @@ protected release workflow. A release pipeline must consume evidence from its
 own trusted run; a locally edited JSON file is not proof of a successful build.
 The workflow performs both `verify-final` and `verify-attachment`. It prepares
 the source bundle with `requirements-windows-store.lock` and the
-`store-no-heif` profile, and its final artifact retains that Store-profile
+`store-no-heif` profile, and its final evidence retains that Store-profile
 bundle with both FFmpeg blockers resolved, as well as the five evidence inputs.
 Other independent release blockers remain in their original state. A protected
 Store release must finish those other gates and call `verify-attachment` again
 before MSIX staging. The MSIX and release-readiness gates repeat that offline
 check and reject a standard-profile source manifest.
 
-The uploaded artifact is named `ffmpeg-relink-evidence`. Its root has the five
+Windows restores the Linux build from the `ffmpeg-relink-build` Actions cache
+and saves the final set as `ffmpeg-relink-evidence`. Both cache keys include
+the run ID and attempt. The final set's root has the five
 canonical evidence files named in the attach example below and a
 `Third-Party Sources/` directory containing the resolved Store-profile source
-bundle. `STORE-CANDIDATE-HANDOFF.json` inventories every other artifact file
+bundle. `STORE-CANDIDATE-HANDOFF.json` inventories every other evidence file
 and binds the repository, commit, workflow run ID, and run attempt. Both
-copies and that handoff are re-verified immediately before upload so a caller
-can consume a stable layout only from the same protected workflow run.
+copies and that handoff are re-verified before saving the cache for the
+same workflow run and attempt.
 
 ## Developer command
 
@@ -186,8 +188,10 @@ same-run handoff, use `verify-attachment` on its `Third-Party Sources/` bundle.
 
 To reproduce the attachment in a separate, freshly generated Store bundle
 with both FFmpeg blockers still unresolved, extract the verified
-`ffmpeg-relink-evidence` artifact under `artifacts/` and run the following
-command from the repository root.
+`ffmpeg-relink-evidence.zip` from the joined run's draft release directly
+under `artifacts/` and run the following command from the repository root.
+Verify the checksums and reassemble any split parts first, following the
+[coordinator procedure](STORE_RELEASE_ORCHESTRATION.md#coordinator-retrieval-and-cleanup).
 
 ```text
 python tools/ffmpeg_relink.py attach \

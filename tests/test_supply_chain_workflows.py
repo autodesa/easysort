@@ -14,11 +14,26 @@ PINNED_ACTIONS = {
     'actions/checkout': '3d3c42e5aac5ba805825da76410c181273ba90b1',
     'actions/setup-python': '6d4fd22b20465ccc0f7354476588e8df7c9ca0e0',
     'actions/cache': '55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
+    'actions/cache/save': '55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
+    'actions/cache/restore': '55cc8345863c7cc4c66a329aec7e433d2d1c52a9',
     'actions/upload-artifact': 'cf430e030ddbb5b0abf93d22962f4752f3646cd9',
-    'actions/download-artifact': '9000827ccba6bdab643e8b6fd33ac0654aef8333',
     'ChristopheLav/windows-sdk-install': (
         'aceebd61475568479ce68465d0849f5de9a0bfe9'),
 }
+FFMPEG = 'verify-ffmpeg-relink.yml'
+PDFIUM = 'verify-pdfium-rebuild.yml'
+INTAKE = 'test-store-profile-windows.yml'
+PROTECTED = 'protected-store-release.yml'
+JOINED = 'prepare-store-review-candidate.yml'
+STORE_WORKFLOWS = (FFMPEG, PDFIUM, INTAKE, PROTECTED, JOINED)
+RUN_KEY = 'easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-'
+
+
+def workflow_jobs(filename):
+    text = (WORKFLOW_ROOT / filename).read_text(encoding='utf-8')
+    jobs = text.split('\njobs:\n', 1)[1]
+    return dict(re.findall(
+        r'(?ms)^  ([\w-]+):\n(.*?)(?=^  [\w-]+:|\Z)', jobs))
 
 
 class WorkflowSupplyChainTests(unittest.TestCase):
@@ -77,6 +92,224 @@ class WorkflowSupplyChainTests(unittest.TestCase):
                 self.assertEqual(revision, PINNED_ACTIONS[name], path)
         self.assertGreater(found, 0)
 
+    def test_store_transfers_never_use_the_artifact_store(self):
+        for filename in STORE_WORKFLOWS:
+            with self.subTest(filename=filename):
+                text = (WORKFLOW_ROOT / filename).read_text(encoding='utf-8')
+                self.assertNotIn('actions/download-artifact', text)
+                if filename == PROTECTED:
+                    # Only the separate, final protected output is out of scope.
+                    self.assertEqual(1, text.count('actions/upload-artifact'))
+                    self.assertIn(
+                        'Upload unsigned submission candidate and self-signed '
+                        'test evidence\n        uses: actions/upload-artifact@'
+                        + PINNED_ACTIONS['actions/upload-artifact'], text)
+                    text = text.split(
+                        '- name: Upload unsigned submission candidate', 1)[0]
+                self.assertNotIn('actions/upload-artifact', text)
+
+    def test_store_caches_pair_exact_keys_and_cross_os_paths(self):
+        # One save and one export restore per set. Each former download
+        # also has exactly one strict consumer. Two sets are export-only.
+        log = 'build/pdfium-handoff/pdfium-rebuild/gn-gen.log'
+        expected = {
+            'ffmpeg-relink-build': (
+                FFMPEG, FFMPEG, 'build/ffmpeg-relink-artifact'),
+            'ffmpeg-relink-evidence': (
+                FFMPEG, INTAKE, 'build/resolved-ffmpeg-evidence'),
+            'pdfium-immutable-rebuild-evidence': (
+                PDFIUM, INTAKE, 'build/resolved-pdfium-evidence'),
+            'pdfium-gn-gen-failure-log': (PDFIUM, None, log),
+            'EasySort-Store-profile-Windows-x64-wheelhouse': (
+                INTAKE, PROTECTED, 'build/protected-wheelhouse'),
+            'EasySort-Store-development-installed-smoke-evidence': (
+                INTAKE, None, 'build/installed-smoke-evidence'),
+            'EasySort-Store-development-candidate-do-not-submit': (
+                INTAKE, PROTECTED, 'build/protected-candidate'),
+        }
+        saves, consumers, exports, lookups = [], [], [], []
+        for filename in STORE_WORKFLOWS:
+            for job, body in workflow_jobs(filename).items():
+                steps = body.split('\n      - name: ')
+                for index, step in enumerate(steps):
+                    action = re.search(
+                        r'uses: actions/cache/(save|restore)@', step)
+                    if not action:
+                        self.assertNotIn('key: easysort-run-', step)
+                        continue
+                    with self.subTest(filename=filename, job=job, step=index):
+                        key = step.split('key: ', 1)[1].splitlines()[0]
+                        path = step.split('path: ', 1)[1].splitlines()[0]
+                        self.assertNotIn('restore-keys:', step)
+                        self.assertIn('enableCrossOsArchive: true', step)
+                        if action[1] == 'save':
+                            self.assertRegex(steps[index - 1], r'throw |exit 1')
+                            if key == RUN_KEY + 'pdfium-gn-gen-failure-log':
+                                self.assertEqual(
+                                    '${{ steps.gn_log.outputs.path }}', path)
+                                self.assertIn(f"$log = '{log}'", body)
+                                self.assertIn(
+                                    "if: failure() && steps.rebuild.outcome "
+                                    "== 'failure' && steps.gn_log.outputs.path "
+                                    "!= ''", step)
+                                path = log
+                            saves.append((filename, key, path))
+                        elif 'lookup-only: true' in step:
+                            lookups.append((key, path))
+                        elif (filename, job) == (JOINED, 'export-run-evidence'):
+                            self.assertNotIn('fail-on-cache-miss:', step)
+                            step_id = step.split('id: ', 1)[1].splitlines()[0]
+                            exports.append((key, path, step_id))
+                        else:
+                            self.assertIn('fail-on-cache-miss: true', step)
+                            self.assertNotIn('continue-on-error:', step)
+                            consumers.append((filename, key, path))
+        self.assertCountEqual(saves, [
+            (producer, RUN_KEY + name, path)
+            for name, (producer, _, path) in expected.items()])
+        self.assertCountEqual(consumers, [
+            (consumer, RUN_KEY + name, path)
+            for name, (_, consumer, path) in expected.items() if consumer])
+        saved_pairs = [(key, path) for _, key, path in saves]
+        self.assertCountEqual(
+            [(key, path) for key, path, _ in exports], saved_pairs)
+        for lookup in lookups:
+            self.assertEqual(1, saved_pairs.count(lookup), lookup)
+
+        export = workflow_jobs(JOINED)['export-run-evidence']
+        commands = ' '.join(export.replace('\\\n', ' ').split())
+        required_flags = {
+            FFMPEG: '"$FFMPEG_REQUIRED"',
+            PDFIUM: '"$PDFIUM_REQUIRED"',
+            INTAKE: '"$INTAKE_REQUIRED"',
+        }
+        for key, path, step_id in exports:
+            name = key.removeprefix(RUN_KEY)
+            required = required_flags[expected[name][0]]
+            if path == log:
+                path = path.rsplit('/', 1)[0]
+                required = 'false'
+            hit = '${{ steps.' + step_id + '.outputs.cache-hit }}'
+            self.assertIn(
+                f'package_set {name} {path} "{hit}" {required}', commands)
+
+    def assert_exact_cache_gate(self, restore, gate):
+        self.assertIn('uses: actions/cache/restore@', restore)
+        ids = re.findall(r'(?m)^        id: ([\w-]+)$', restore)
+        self.assertEqual(1, len(ids), restore)
+        condition = r'(?m)^        if: .+$'
+        self.assertEqual(re.findall(condition, restore),
+                         re.findall(condition, gate))
+        lines = gate.splitlines()
+        self.assertIn('        shell: pwsh', lines)
+        self.assertIn('        env:', lines)
+        self.assertIn(
+            '          CACHE_HIT: ${{ steps.' + ids[0] + '.outputs.cache-hit }}',
+            lines)
+        self.assertIn(
+            '        run: |\n'
+            '          if ($env:CACHE_HIT -cne "true") {\n'
+            '            throw ', gate)
+        self.assertNotIn('continue-on-error:', gate)
+        self.assertNotIn('startswith', gate.casefold())
+
+    def test_strict_store_restores_require_immediate_exact_cache_hits(self):
+        for filename, job, restores in (
+                (PROTECTED, 'protected-package-sign-and-certify', (
+                    'Download only the same-run resolved Store candidate',
+                    'Download only the same-run reviewed runtime and Store '
+                    'wheelhouse')),
+                (INTAKE, 'verify-store-codec-profile', (
+                    'Restore the same-run resolved FFmpeg evidence',
+                    'Restore the same-run immutable PDFium rebuild')),
+                (FFMPEG, 'windows-smoke', ('Restore rebuilt DLL and evidence',))):
+            steps = workflow_jobs(filename)[job].split('\n      - name: ')[1:]
+            names = [step.splitlines()[0] for step in steps]
+            for name in restores:
+                with self.subTest(filename=filename, restore=name):
+                    index = names.index(name)
+                    self.assert_exact_cache_gate(steps[index], steps[index + 1])
+
+    def test_installed_smoke_save_is_confirmed_before_msix_removal(self):
+        job = workflow_jobs(INTAKE)['verify-store-codec-profile']
+        steps = job.split('\n      - name: ')[1:]
+        names = [step.splitlines()[0] for step in steps]
+        index = names.index('Save the development installed-smoke evidence')
+        save, lookup, gate = steps[index:index + 3]
+        self.assertIn('uses: actions/cache/save@', save)
+        for step in (save, lookup):
+            self.assertIn(
+                '          key: ' + RUN_KEY +
+                'EasySort-Store-development-installed-smoke-evidence',
+                step.splitlines())
+            self.assertIn('          path: build/installed-smoke-evidence',
+                          step.splitlines())
+        self.assertIn('          lookup-only: true', lookup.splitlines())
+        self.assertNotIn('fail-on-cache-miss:', lookup)
+        self.assertNotIn('        if:', lookup)
+        self.assert_exact_cache_gate(lookup, gate)
+        self.assertLess(index + 2, names.index(
+            'Remove uploaded development MSIX copies'))
+
+    def test_coordinator_evidence_directory_includes_run_attempt(self):
+        path = PROJECT_ROOT / 'docs' / 'STORE_RELEASE_ORCHESTRATION.md'
+        doc = path.read_text(encoding='utf-8')
+        self.assertIn('store-candidate-$run_id-$attempt', doc)
+        self.assertIn('store-candidate-<run_id>-<attempt>', doc)
+        self.assertNotRegex(doc, r'store-candidate-\$run_id(?![-\w])')
+        self.assertNotRegex(doc, r'store-candidate-<run_id>(?![-\w])')
+
+    def test_only_joined_export_has_write_permissions(self):
+        for filename in STORE_WORKFLOWS:
+            text = (WORKFLOW_ROOT / filename).read_text(encoding='utf-8')
+            with self.subTest(filename=filename):
+                self.assertEqual(
+                    ['  contents: read\n'],
+                    re.findall(r'(?m)^permissions:\n((?:  .+\n)+)', text))
+                for job, body in workflow_jobs(filename).items():
+                    if (filename, job) == (JOINED, 'export-run-evidence'):
+                        self.assertEqual(
+                            ['      contents: write\n      actions: write\n'],
+                            re.findall(
+                                r'(?m)^    permissions:\n((?:      .+\n)+)', body))
+                    else:
+                        self.assertNotIn('permissions:', body)
+                        self.assertNotRegex(body, r'(contents|actions): write')
+
+    def test_joined_export_collects_partial_evidence_before_failing(self):
+        jobs = workflow_jobs(JOINED)
+        export = jobs.pop('export-run-evidence')
+        self.assertCountEqual(jobs, (
+            'verified-ffmpeg-sources', 'verified-pdfium-rebuild',
+            'unsigned-store-review-candidate'))
+        self.assertIn('needs: [' + ', '.join(jobs) + ']', export)
+        self.assertRegex(export, r'(?m)^    if: always\(\)$')
+        self.assertRegex(export, r'(?m)^    runs-on: ubuntu-latest$')
+        self.assertNotIn('environment:', export)
+        for producer, job in (
+                ('FFMPEG', 'verified-ffmpeg-sources'),
+                ('PDFIUM', 'verified-pdfium-rebuild'),
+                ('INTAKE', 'unsigned-store-review-candidate')):
+            self.assertIn(
+                producer + "_REQUIRED: ${{ needs." + job + ".result == 'success' }}",
+                export)
+        for required in (
+                'split -b 1900000000', 'sha256sum "$file"', 'SHA256SUMS.txt',
+                'GITHUB_STEP_SUMMARY', 'GITHUB_SHA', 'GH_TOKEN: ${{ github.token }}',
+                'store-evidence-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT',
+                '.draft == true and .tag_name == $tag', '--draft',
+                '--notes-file notes.md', 'prefix="easysort-run-$GITHUB_RUN_ID-"',
+                'gh api --paginate', 'startswith($prefix)'):
+            self.assertIn(required, export)
+        self.assertLess(export.index('.draft == true'),
+                        export.index('gh api --method DELETE "$releases/$id"'))
+        upload = export.index('gh release create')
+        cleanup = export.index('if ! gh api --method DELETE "$caches/$id"')
+        self.assertLess(upload, cleanup)
+        self.assertLess(cleanup, export.index(
+            "if: steps.package.outputs.missing_required == 'true'"))
+        self.assertTrue(export.rstrip().endswith('run: exit 1'))
+
     def test_checkout_never_persists_credentials(self):
         checkout_pattern = re.compile(
             r'^\s*uses:\s*actions/checkout@', re.M)
@@ -121,6 +354,49 @@ class WorkflowSupplyChainTests(unittest.TestCase):
                 self.assertIn(f'--find-links {wheelhouse}', text)
                 self.assertIn('--require-hashes', text)
                 self.assertIn('wheelhouse.zip.sha256', text)
+
+    def test_windows_batch_builds_bind_source_urls_to_origin_and_head(self):
+        for filename in ('build_windows.bat', 'test_store_profile_windows.bat'):
+            with self.subTest(filename=filename):
+                text = (PROJECT_ROOT / filename).read_text(encoding='utf-8')
+                self.assertIn('set "SOURCE_REPOSITORY="', text)
+                self.assertIn(
+                    r'git remote get-url origin ^| py.exe -3 tools\source_repository.py',
+                    text)
+                self.assertIn(
+                    'if not defined SOURCE_REPOSITORY goto source_metadata_missing',
+                    text)
+                self.assertIn('Source-Repository: %SOURCE_REPOSITORY%', text)
+                self.assertIn(
+                    'Source-Tree: %SOURCE_REPOSITORY%/tree/%SOURCE_COMMIT%', text)
+                self.assertIn(
+                    'Source-Archive-URL: %SOURCE_REPOSITORY%/archive/%SOURCE_COMMIT%.zip',
+                    text)
+
+    def test_batch_origin_filter_only_outputs_valid_github_urls(self):
+        expected = 'https://github.com/Example-Org/My_Repo'
+        for origin, result in (
+                ('git@github.com:Example-Org/My_Repo.git', expected),
+                ('git@github.com:Example-Org/My_Repo.git/', expected),
+                (expected, expected),
+                (expected + '.git/', expected),
+                ('', None),
+                ('git@example.org:owner/repo.git', None),
+                ('https://example.org/owner/repo', None),
+                (expected + '.git.git', None),
+                (expected + '\n' + expected, None),
+                (expected + '/tree/main', None)):
+            with self.subTest(origin=origin):
+                completed = subprocess.run(
+                    [sys.executable, 'tools/source_repository.py'],
+                    cwd=PROJECT_ROOT, input=origin + '\n' if origin else '',
+                    text=True, capture_output=True)
+                if result is None:
+                    self.assertNotEqual(completed.returncode, 0)
+                    self.assertEqual(completed.stdout, '')
+                else:
+                    self.assertEqual(completed.returncode, 0, completed.stderr)
+                    self.assertEqual(completed.stdout, result + '\n')
 
     def test_windows_batch_builds_use_local_verified_wheelhouses(self):
         for filename in ('build_windows.bat', 'test_store_profile_windows.bat'):
@@ -270,10 +546,14 @@ class WorkflowSupplyChainTests(unittest.TestCase):
         self.assertIn('use_resolved_ffmpeg_evidence:', consumer)
         self.assertIn('use_resolved_pdfium_evidence: true', caller)
         self.assertIn('use_resolved_pdfium_evidence:', consumer)
-        self.assertIn('name: ffmpeg-relink-evidence', consumer)
+        for producer in ('ffmpeg', 'pdfium'):
+            self.assertIn(
+                'if: ${{ inputs.use_resolved_' + producer + '_evidence }}\n'
+                '        uses: actions/cache/restore@', consumer)
+        self.assertIn('key: ' + RUN_KEY + 'ffmpeg-relink-evidence', consumer)
         self.assertIn('path: build/resolved-ffmpeg-evidence', consumer)
         self.assertIn(
-            'name: pdfium-immutable-rebuild-evidence', consumer)
+            'key: ' + RUN_KEY + 'pdfium-immutable-rebuild-evidence', consumer)
         self.assertIn(
             'path: build/resolved-pdfium-evidence', consumer)
         self.assertNotIn('\n          run-id:', consumer)
@@ -470,21 +750,22 @@ class WorkflowSupplyChainTests(unittest.TestCase):
         workflow = (
             WORKFLOW_ROOT / 'test-store-profile-windows.yml').read_text(
                 encoding='utf-8')
-        upload = workflow.split(
-            '- name: Upload the development installed-smoke evidence', 1)[1]
-        upload = upload.split(
+        smoke = workflow.split(
+            '- name: Stage the development installed-smoke evidence', 1)[1]
+        smoke = smoke.split(
             '- name: Remove uploaded development MSIX copies', 1)[0]
+        self.assertIn('uses: actions/cache/save@', smoke)
         self.assertIn(
-            'EasySort-Store-development-installed-smoke.msix', upload)
-        self.assertIn('installed-msix-vclibs-smoke.log', upload)
-        self.assertIn('vclibs-installed-source-resolution/manifest.json', upload)
+            'EasySort-Store-development-installed-smoke.msix', smoke)
+        self.assertIn('installed-msix-vclibs-smoke.log', smoke)
+        self.assertIn('vclibs-installed-source-resolution/manifest.json', smoke)
         self.assertIn(
             'artifacts/Microsoft.VCLibs.x64.14.00.Desktop.appx',
-            upload)
-        self.assertNotIn('.release-cache/vclibs/', upload)
-        self.assertNotIn('.pfx', upload.casefold())
+            smoke)
+        self.assertNotIn('.release-cache/vclibs/', smoke)
+        self.assertNotIn('.pfx', smoke.casefold())
         self.assertNotIn(
-            'easysort-development-msix-smoke.cer', upload.casefold())
+            'easysort-development-msix-smoke.cer', smoke.casefold())
 
     def test_protected_release_automates_strict_signing_but_not_submission(self):
         workflow = (
@@ -496,7 +777,7 @@ class WorkflowSupplyChainTests(unittest.TestCase):
                 'runs-on: [self-hosted, Windows, X64]',
                 'uses: ./.github/workflows/verify-ffmpeg-relink.yml',
                 'uses: ./.github/workflows/test-store-profile-windows.yml',
-                'name: EasySort-Store-development-candidate-do-not-submit',
+                'key: ' + RUN_KEY + 'EasySort-Store-development-candidate-do-not-submit',
                 'tools/promote_store_release_bundle.py promote',
                 'tools/promote_store_release_bundle.py verify',
                 'tools/build_msix.py',
@@ -565,7 +846,8 @@ class WorkflowSupplyChainTests(unittest.TestCase):
         remainder = workflow.split(
             '- name: Validate protected environment inputs', 1)[1]
         self.assertIn(
-            'name: EasySort-Store-profile-Windows-x64-wheelhouse', workflow)
+            'key: ' + RUN_KEY + 'EasySort-Store-profile-Windows-x64-wheelhouse',
+            workflow)
         self.assertIn('path: build/protected-wheelhouse', workflow)
         self.assertIn('EasySort-Store-profile-Windows-x64-wheelhouse.zip',
                       provision)
@@ -609,16 +891,18 @@ class WorkflowSupplyChainTests(unittest.TestCase):
                 '.release-cache/python'):
             self.assertIn(f'"{managed}"', cleanup)
 
-    def test_protected_release_candidate_artifact_retains_the_complete_bundle(self):
+    def test_protected_release_candidate_cache_retains_the_complete_bundle(self):
         workflow = (
             WORKFLOW_ROOT / 'test-store-profile-windows.yml').read_text(
                 encoding='utf-8')
-        upload = workflow.split(
-            '- name: Upload the complete development candidate for protected '
+        candidate = workflow.split(
+            '- name: Stage the complete development candidate for protected '
             'review', 1)[1]
-        self.assertRegex(upload, r'(?m)^\s+dist/EasySort\s*$')
-        self.assertNotIn('development-unsigned.msix', upload)
-        self.assertNotIn('development-installed-smoke.msix', upload)
+        self.assertIn(
+            'Copy-Item -LiteralPath "dist/EasySort" -Destination "$target/dist" '
+            '-Recurse', candidate)
+        self.assertNotIn('development-unsigned.msix', candidate)
+        self.assertNotIn('development-installed-smoke.msix', candidate)
 
     def test_store_workflows_budget_and_remove_large_intermediates(self):
         candidate = (

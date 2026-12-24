@@ -615,6 +615,21 @@ def _replace_once(path: Path, old: str, new: str, label: str) -> None:
     path.write_text(text.replace(old, new), encoding='utf-8', newline='\n')
 
 
+def _patch_windows_runtime_dirs(pdfium: Path) -> dict:
+    # With an explicit visual_studio_path the pinned build sets this to a
+    # list, but setup_toolchain.py needs a single string argument. Use the
+    # same runtime directories as the installed-toolchain branch while
+    # retaining all explicit VS and SDK settings in args.gn.
+    relative = 'build/config/win/visual_studio_version.gni'
+    _replace_once(
+        pdfium / relative, '  visual_studio_runtime_dirs = []\n',
+        '  _runtime_data =\n'
+        '      exec_script("../../vs_toolchain.py", [ "get_toolchain_dir" ], "scope")\n'
+        '  visual_studio_runtime_dirs = _runtime_data.runtime_dirs\n',
+        'Windows runtime directories')
+    return {'type': 'windows-runtime-dirs', 'path': relative}
+
+
 def _apply_recipe(pdfium: Path, recipe: Path, profile: dict) -> list[dict]:
     recipe_pin = profile['recipe_archive']
     for relative, expected in recipe_pin['files'].items():
@@ -666,6 +681,7 @@ def _apply_recipe(pdfium: Path, recipe: Path, profile: dict) -> list[dict]:
     _replace_once(
         pdfium / 'build' / 'toolchain' / 'win' / 'toolchain.gni',
         old_rc, new_rc, 'Windows rc-wrapper')
+    runtime_patch = _patch_windows_runtime_dirs(pdfium)
     resource = (recipe / 'patches' / 'win' / 'resources.rc').read_text(
         encoding='utf-8')
     build_version = profile['target']['build_version']
@@ -680,7 +696,7 @@ def _apply_recipe(pdfium: Path, recipe: Path, profile: dict) -> list[dict]:
             'patches/win/build.patch',
             'patches/win/resources.rc',
         ],
-    }]
+    }, runtime_patch]
 
 
 def _tree_records(root: Path, *, excluded_top: set[str] = frozenset()) -> list[dict]:
@@ -1045,6 +1061,9 @@ def build_workspace(config_path: Path, profile_path: Path, workspace: Path,
                     python: Path, runtime_manifest: Path) -> dict:
     if os.name != 'nt':
         raise PdfiumRebuildError('The PDFium x64 rebuild requires Windows.')
+    # GN and Ninja run from pdfium, while the workflow supplies a workspace
+    # relative to the repository. Anchor the output, tools and PATH entries once.
+    workspace = workspace.resolve()
     config = deps.load_config(config_path)
     profile = load_profile(profile_path)
     prepared = verify_workspace(config_path, profile_path, workspace)

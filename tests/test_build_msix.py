@@ -228,8 +228,12 @@ class StagingTests(unittest.TestCase):
         self.verify_spdx = self.spdx_sbom_patcher.start()
         self.addCleanup(self.spdx_sbom_patcher.stop)
 
-    def create_input(self, root: Path) -> Path:
+    def create_input(self, root: Path, *, pdfium_build_tools=None) -> Path:
         source = root / 'input'
+        if pdfium_build_tools is None:
+            pdfium_build_tools = json.loads(
+                build_msix.DEFAULT_TRUSTED_BINARY_POLICY.read_text(
+                    encoding='utf-8'))['verified_pdfium_build_tools']
         binary_policy = {
             'schema_version': 1,
             'target': {
@@ -258,6 +262,7 @@ class StagingTests(unittest.TestCase):
                     .as_posix()),
                 'source_ids': ['source'],
             },
+            'verified_pdfium_build_tools': pdfium_build_tools,
         }
         self.trusted_binary_policy = root / 'trusted-binary-policy.json'
         self.trusted_binary_policy.write_text(
@@ -931,6 +936,73 @@ class StagingTests(unittest.TestCase):
                   self.assertRaisesRegex(
                       build_msix.MsixBuildError, 'both verified PDFium')):
                 self.verify_input(source)
+
+    def test_pdfium_build_tool_policy_must_be_nonempty(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = self.create_input(Path(temporary), pdfium_build_tools=[])
+            with self.assertRaisesRegex(
+                    build_msix.MsixBuildError, 'binary policy is incomplete'):
+                self.verify_input(source)
+
+    def test_pdfium_build_tool_inventory_must_match_verified_origin(self):
+        payload = pe_bytes(b'clang-format')
+        relative = (build_msix.PDFIUM_ROOT
+                    / build_msix.prepare_pdfium_material_bundle.BINARY_DIR
+                    / 'pdfium-gcs-clang-format.exe')
+        pin = {
+            'material_id': 'gcs:win-format',
+            'archive_filename': relative.name,
+            'sha256': hashlib.sha256(payload).hexdigest(),
+            'size': len(payload),
+            'source_ids': ['source'],
+        }
+        origin = {
+            **pin,
+            'type': 'verified-pdfium-build-tool',
+            'name': pin['material_id'],
+        }
+        with (tempfile.TemporaryDirectory() as temporary,
+              mock.patch.object(
+                  build_msix.audit_windows_binaries,
+                  'verified_pdfium_build_tool_origins',
+                  return_value={relative.as_posix().casefold(): origin})):
+            source = self.create_input(
+                Path(temporary),
+                pdfium_build_tools=[{**pin, 'path': relative.as_posix()}])
+            with self.assertRaisesRegex(
+                    build_msix.MsixBuildError,
+                    'every verified PDFium build-tool'):
+                self.verify_input(source)
+
+            path = source / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(payload)
+            inventory_path = source / 'WINDOWS-BINARY-INVENTORY.json'
+            inventory = json.loads(inventory_path.read_text(encoding='utf-8'))
+            entry = {
+                'path': relative.as_posix(),
+                'filename': relative.name,
+                'size': len(payload),
+                'sha256': pin['sha256'],
+                'origin': origin,
+            }
+            inventory['binaries'].append(entry)
+            inventory['binary_count'] += 1
+            inventory_path.write_text(json.dumps(inventory), encoding='utf-8')
+            self.verify_input(source)
+
+            for field, value in (
+                    ('sha256', '0' * 64),
+                    ('size', len(payload) + 1),
+                    ('origin', {**origin, 'material_id': 'gcs:other'})):
+                with self.subTest(field=field):
+                    inventory['binaries'][-1] = {**entry, field: value}
+                    inventory_path.write_text(
+                        json.dumps(inventory), encoding='utf-8')
+                    with self.assertRaisesRegex(
+                            build_msix.MsixBuildError,
+                            'origin is not trusted'):
+                        self.verify_input(source)
 
     def test_development_candidate_may_retain_unresolved_ffmpeg_blocker(self):
         with tempfile.TemporaryDirectory() as temporary:

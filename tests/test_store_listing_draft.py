@@ -50,6 +50,7 @@ class StoreListingDraftTests(unittest.TestCase):
                 '完全不使用互联网'):
             with self.subTest(value=value):
                 self.assertNotIn(value, self.text)
+        self.assertNotIn('github.com/autodesa/easysort/issues', self.text)
         self.assertNotIn(
             'github.com/autodesa/sort_photos_ai/issues', self.text)
 

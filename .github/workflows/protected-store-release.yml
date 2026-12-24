@@ -1,0 +1,1058 @@
+# SPDX-FileCopyrightText: 2026 autodesa
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Build protected Store release package
+
+# This workflow deliberately stops before Partner Center submission.  The
+# microsoft-store-production environment must be configured with required
+# reviewers, protected variables, and a certificate already installed on its
+# self-hosted Windows runner.
+on:
+  workflow_dispatch:
+    inputs:
+      identity_name:
+        description: Exact Package Identity Name assigned by Partner Center
+        required: true
+        type: string
+      publisher:
+        description: Exact Publisher assigned by Partner Center
+        required: true
+        type: string
+      version:
+        description: Four-part Store version (fourth field must be zero)
+        required: true
+        default: "1.0.0.0"
+        type: string
+      display_name:
+        description: Final package display name
+        required: true
+        default: EasySort
+        type: string
+      publisher_display_name:
+        description: Final publisher display name
+        required: true
+        default: autodesa
+        type: string
+      description:
+        description: Final package manifest description
+        required: true
+        default: Organize photos, videos, and PDFs locally with AI.
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: easysort-protected-store-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verified-ffmpeg-sources:
+    uses: ./.github/workflows/verify-ffmpeg-relink.yml
+
+  verified-pdfium-rebuild:
+    uses: ./.github/workflows/verify-pdfium-rebuild.yml
+
+  resolved-store-candidate:
+    needs: [verified-ffmpeg-sources, verified-pdfium-rebuild]
+    uses: ./.github/workflows/test-store-profile-windows.yml
+    with:
+      use_resolved_ffmpeg_evidence: true
+      use_resolved_pdfium_evidence: true
+
+  protected-package-sign-and-certify:
+    needs: resolved-store-candidate
+    environment: microsoft-store-production
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 240
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+      EASYSORT_IDENTITY_NAME: ${{ inputs.identity_name }}
+      EASYSORT_PUBLISHER: ${{ inputs.publisher }}
+      EASYSORT_VERSION: ${{ inputs.version }}
+      EASYSORT_DISPLAY_NAME: ${{ inputs.display_name }}
+      EASYSORT_PUBLISHER_DISPLAY_NAME: ${{ inputs.publisher_display_name }}
+      EASYSORT_DESCRIPTION: ${{ inputs.description }}
+      EASYSORT_STORE_ASSETS_DIRECTORY: >-
+        ${{ vars.EASYSORT_STORE_ASSETS_DIRECTORY }}
+      EASYSORT_CERTIFICATE_THUMBPRINT: >-
+        ${{ secrets.EASYSORT_CERTIFICATE_THUMBPRINT }}
+      EASYSORT_TIMESTAMP_URL: ${{ vars.EASYSORT_TIMESTAMP_URL }}
+
+    steps:
+      - name: Check out the exact release revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up a bootstrap interpreter for the reviewed runtime verifier
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.10"
+
+      - name: Remove only managed outputs from an earlier runner job
+        # Appx is a Windows PowerShell module. This step also recovers package
+        # state left by an interrupted protected run.
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $workspace = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE)
+          $workspaceParent = [IO.Path]::GetFullPath(
+            (Split-Path -Parent $workspace))
+          $stateRoot = [IO.Path]::GetFullPath(
+            (Join-Path $workspaceParent ".easysort-protected-state"))
+          $parentPrefix = $workspaceParent.TrimEnd('\') + '\'
+          if (-not $stateRoot.StartsWith(
+              $parentPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Persistent cleanup state escaped the runner workspace."
+          }
+          if (Test-Path -LiteralPath $stateRoot) {
+            $stateRootItem = Get-Item -LiteralPath $stateRoot -Force
+            if (-not $stateRootItem.PSIsContainer `
+                -or ($stateRootItem.Attributes -band `
+                  [IO.FileAttributes]::ReparsePoint) -ne 0) {
+              throw "Persistent cleanup state directory is unsafe."
+            }
+          } else {
+            New-Item -ItemType Directory -Path $stateRoot | Out-Null
+          }
+          $repositoryKey = $env:GITHUB_REPOSITORY -replace `
+            '[^A-Za-z0-9_.-]', '_'
+          $cleanupState = Join-Path $stateRoot `
+            "$repositoryKey-signed-msix-install.json"
+          "EASYSORT_PERSISTENT_CLEANUP_STATE=$cleanupState" |
+            Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+          $staleStateTemporaries = @(
+            Get-ChildItem -LiteralPath $stateRoot `
+              -Filter "$repositoryKey-signed-msix-install.json.*.tmp" `
+              -File -ErrorAction SilentlyContinue
+          )
+          foreach ($temporary in $staleStateTemporaries) {
+            if (($temporary.Attributes -band `
+                [IO.FileAttributes]::ReparsePoint) -ne 0) {
+              throw "A stale cleanup-state temporary file is unsafe."
+            }
+            Remove-Item -LiteralPath $temporary.FullName -Force
+          }
+          if (Test-Path -LiteralPath $cleanupState) {
+            $stateItem = Get-Item -LiteralPath $cleanupState -Force
+            if ($stateItem.PSIsContainer `
+                -or ($stateItem.Attributes -band `
+                  [IO.FileAttributes]::ReparsePoint) -ne 0) {
+              throw "Prior protected-run cleanup state is unsafe."
+            }
+            $state = Get-Content -LiteralPath $cleanupState -Raw |
+              ConvertFrom-Json
+            $policy = Get-Content -LiteralPath `
+              "release/windows_numpy_toolchain.json" -Raw |
+              ConvertFrom-Json
+            $expectedFrameworkName = $policy.store_framework.name
+            $expectedFrameworkMinimumVersion = `
+              [version]$policy.store_framework.min_version
+            $expectedFrameworkVersion = `
+              $policy.store_framework.reference_appx.identity_version
+            $expectedFrameworkFullName = `
+              "${expectedFrameworkName}_${expectedFrameworkVersion}_x64__8wekyb3d8bbwe"
+            $stateCommonInvalid = (
+                $state.repository -ne $env:GITHUB_REPOSITORY `
+                -or $state.source_commit -notmatch "^[0-9a-f]{40}$" `
+                -or "$($state.workflow_run_id)" -notmatch "^[0-9]+$" `
+                -or "$($state.workflow_run_attempt)" -notmatch "^[0-9]+$" `
+                -or $state.identity_name -notmatch "^[A-Za-z0-9.-]{3,50}$" `
+                -or $state.identity_name.StartsWith(
+                  "Microsoft.", [StringComparison]::OrdinalIgnoreCase) `
+                -or [string]::IsNullOrWhiteSpace($state.publisher) `
+                -or $state.publisher.Length -gt 512 `
+                -or $state.publisher -match "[\r\n\x00]" `
+                -or $state.framework_name -ne $expectedFrameworkName)
+            $stateFrameworkAdded = $false
+            if ($state.schema_version -eq 2) {
+              if ($state.framework_full_name -ne `
+                    $expectedFrameworkFullName `
+                  -or $state.framework_was_registered -isnot [bool]) {
+                $stateCommonInvalid = $true
+              } else {
+                $stateFrameworkAdded = `
+                  -not $state.framework_was_registered
+              }
+            } elseif ($state.schema_version -eq 3) {
+              $frameworkPattern = "^" + `
+                [regex]::Escape($expectedFrameworkName) + `
+                "_([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)_x64__8wekyb3d8bbwe$"
+              $frameworkMatch = [regex]::Match(
+                [string]$state.framework_full_name, $frameworkPattern)
+              [version]$stateFrameworkVersion = [version]"0.0.0.0"
+              if (-not $frameworkMatch.Success `
+                  -or -not [version]::TryParse(
+                    $frameworkMatch.Groups[1].Value,
+                    [ref]$stateFrameworkVersion) `
+                  -or $stateFrameworkVersion -lt `
+                    $expectedFrameworkMinimumVersion `
+                  -or $state.framework_added -isnot [bool] `
+                  -or ($state.framework_added -and `
+                    $state.framework_full_name -ne `
+                      $expectedFrameworkFullName)) {
+                $stateCommonInvalid = $true
+              } else {
+                $stateFrameworkAdded = $state.framework_added
+              }
+            } else {
+              $stateCommonInvalid = $true
+            }
+            if ($stateCommonInvalid) {
+              throw "Prior protected-run cleanup state is invalid; refusing broad cleanup."
+            }
+            $priorPackages = @(
+              Get-AppxPackage -Name $state.identity_name `
+                -ErrorAction SilentlyContinue |
+              Where-Object { $_.Publisher -eq $state.publisher }
+            )
+            foreach ($item in $priorPackages) {
+              Remove-AppxPackage -Package $item.PackageFullName `
+                -ErrorAction Stop
+            }
+            if ($stateFrameworkAdded) {
+              $priorFrameworks = @(
+                Get-AppxPackage -Name $state.framework_name `
+                  -PackageTypeFilter Framework `
+                  -ErrorAction SilentlyContinue |
+                Where-Object {
+                  $_.PackageFullName -eq $state.framework_full_name
+                }
+              )
+              foreach ($item in $priorFrameworks) {
+                Remove-AppxPackage -Package $item.PackageFullName `
+                  -ErrorAction Stop
+              }
+            }
+            if (@(
+                Get-AppxPackage -Name $state.identity_name `
+                  -ErrorAction SilentlyContinue |
+                Where-Object { $_.Publisher -eq $state.publisher }
+              ).Count -ne 0) {
+              throw "A package from the prior interrupted run could not be removed."
+            }
+            if ($stateFrameworkAdded -and @(
+                Get-AppxPackage -Name $state.framework_name `
+                  -PackageTypeFilter Framework `
+                  -ErrorAction SilentlyContinue |
+                Where-Object {
+                  $_.PackageFullName -eq $state.framework_full_name
+                }
+              ).Count -ne 0) {
+              throw "A framework from the prior interrupted run could not be removed."
+            }
+            Remove-Item -LiteralPath $cleanupState -Force
+          }
+          $prefix = $workspace.TrimEnd('\') + '\'
+          $managed = @(
+            "build/protected-candidate",
+            "build/protected-wheelhouse",
+            "build/msix/protected-release-staging",
+            "build/msix/protected-release-unpacked",
+            ".protected-release-venv",
+            ".windows-store-wheelhouse",
+            ".python-runtime",
+            ".release-cache/python",
+            "artifacts"
+          )
+          foreach ($relative in $managed) {
+            $target = [IO.Path]::GetFullPath((Join-Path $workspace $relative))
+            if (-not $target.StartsWith(
+                $prefix, [StringComparison]::OrdinalIgnoreCase)) {
+              throw "Managed release output escaped the workspace: $target"
+            }
+            if (Test-Path -LiteralPath $target) {
+              Remove-Item -LiteralPath $target -Recurse -Force
+            }
+          }
+
+      - name: Download only the same-run resolved Store candidate
+        id: restore_candidate
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-EasySort-Store-development-candidate-do-not-submit
+          path: build/protected-candidate
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Require the exact Store candidate cache entry
+        shell: pwsh
+        env:
+          CACHE_HIT: ${{ steps.restore_candidate.outputs.cache-hit }}
+        run: |
+          if ($env:CACHE_HIT -cne "true") {
+            throw "The exact same-run Store candidate was not restored. A prefix-only cache match is not accepted."
+          }
+
+      - name: Download only the same-run reviewed runtime and Store wheelhouse
+        id: restore_wheelhouse
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-EasySort-Store-profile-Windows-x64-wheelhouse
+          path: build/protected-wheelhouse
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Require the exact runtime and Store wheelhouse cache entry
+        shell: pwsh
+        env:
+          CACHE_HIT: ${{ steps.restore_wheelhouse.outputs.cache-hit }}
+        run: |
+          if ($env:CACHE_HIT -cne "true") {
+            throw "The exact same-run runtime and Store wheelhouse were not restored. A prefix-only cache match is not accepted."
+          }
+
+      - name: Provision the reviewed protected-release Python environment
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $artifactRoot = [IO.Path]::GetFullPath(
+            (Join-Path $env:GITHUB_WORKSPACE "build/protected-wheelhouse"))
+          $artifactRootItem = Get-Item -LiteralPath $artifactRoot -Force
+          if (-not $artifactRootItem.PSIsContainer `
+              -or ($artifactRootItem.Attributes -band `
+                [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "The same-run Python evidence directory is unsafe."
+          }
+          $wheelArchiveName = `
+            "EasySort-Store-profile-Windows-x64-wheelhouse.zip"
+          $runtimeArchiveName = "python-3.14.10-amd64.zip"
+          $expectedFiles = @(
+            $wheelArchiveName,
+            "$wheelArchiveName.sha256",
+            $runtimeArchiveName,
+            "python-3.14.10-amd64.zip.sha256",
+            "windows-3.14.10.json"
+          )
+          $actualFiles = @(
+            Get-ChildItem -LiteralPath $artifactRoot -Force |
+              ForEach-Object {
+                if (-not $_.PSIsContainer `
+                    -and ($_.Attributes -band `
+                      [IO.FileAttributes]::ReparsePoint) -eq 0) {
+                  $_.Name
+                } else {
+                  throw "The same-run Python evidence contains an unsafe entry."
+                }
+              }
+          )
+          if (@(Compare-Object `
+              ($expectedFiles | Sort-Object) `
+              ($actualFiles | Sort-Object)).Count -ne 0) {
+            throw "The same-run Python evidence file set is not exact."
+          }
+
+          function Assert-Sha256Sidecar(
+              [string]$FileName, [string]$SidecarName) {
+            $filePath = Join-Path $artifactRoot $FileName
+            $sidecarPath = Join-Path $artifactRoot $SidecarName
+            $lines = @(Get-Content -LiteralPath $sidecarPath)
+            if ($lines.Count -ne 1 `
+                -or $lines[0] -notmatch `
+                  "^([0-9a-f]{64})  $([regex]::Escape($FileName))$") {
+              throw "The checksum sidecar is malformed: $SidecarName"
+            }
+            $expected = $Matches[1]
+            $actual = (Get-FileHash -LiteralPath $filePath `
+              -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) {
+              throw "The same-run artifact hash changed: $FileName"
+            }
+          }
+          Assert-Sha256Sidecar $wheelArchiveName `
+            "$wheelArchiveName.sha256"
+          Assert-Sha256Sidecar $runtimeArchiveName `
+            "python-3.14.10-amd64.zip.sha256"
+
+          $lockedWheels = @{}
+          $pendingWheel = $null
+          foreach ($line in Get-Content -LiteralPath `
+              "requirements-windows-store.lock") {
+            if ($line -match '^# Wheel: ([^/\\]+\.whl)$') {
+              if ($null -ne $pendingWheel) {
+                throw "A Store lock wheel comment has no package entry."
+              }
+              $pendingWheel = $Matches[1]
+              continue
+            }
+            if ([string]::IsNullOrWhiteSpace($line) `
+                -or $line.StartsWith('#')) {
+              continue
+            }
+            if ($null -eq $pendingWheel `
+                -or $line -notmatch `
+                  '^[A-Za-z0-9_.-]+==[^\s]+ --hash=sha256:([0-9a-f]{64})$') {
+              throw "The Store lock cannot describe the wheel archive safely."
+            }
+            $foldedWheel = $pendingWheel.ToLowerInvariant()
+            if ($lockedWheels.ContainsKey($foldedWheel)) {
+              throw "The Store lock contains a duplicate wheel filename."
+            }
+            $lockedWheels[$foldedWheel] = @{
+              name = $pendingWheel
+              sha256 = $Matches[1]
+            }
+            $pendingWheel = $null
+          }
+          if ($null -ne $pendingWheel -or $lockedWheels.Count -eq 0) {
+            throw "The Store lock wheel inventory is incomplete."
+          }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $wheelArchive = Join-Path $artifactRoot $wheelArchiveName
+          $archive = [IO.Compression.ZipFile]::OpenRead($wheelArchive)
+          try {
+            $seenEntries = @{}
+            foreach ($entry in $archive.Entries) {
+              if ([string]::IsNullOrWhiteSpace($entry.Name) `
+                  -or $entry.FullName -cne $entry.Name `
+                  -or $entry.Name.IndexOfAny([char[]]'/:\\') -ge 0) {
+                throw "The Store wheelhouse ZIP contains a non-flat entry."
+              }
+              $unixType = ($entry.ExternalAttributes -shr 16) -band 0xF000
+              if ($unixType -ne 0 -and $unixType -ne 0x8000) {
+                throw "The Store wheelhouse ZIP contains a non-regular entry."
+              }
+              $foldedEntry = $entry.Name.ToLowerInvariant()
+              if ($seenEntries.ContainsKey($foldedEntry)) {
+                throw "The Store wheelhouse ZIP has a duplicate entry."
+              }
+              $seenEntries[$foldedEntry] = $true
+              if ($foldedEntry -eq 'wheelhouse-manifest.json') {
+                if ($entry.Length -gt 1048576) {
+                  throw "The Store wheelhouse manifest is unreasonably large."
+                }
+                continue
+              }
+              if (-not $lockedWheels.ContainsKey($foldedEntry) `
+                  -or $entry.Name -cne $lockedWheels[$foldedEntry].name) {
+                throw "The Store wheelhouse ZIP contains an unlocked wheel."
+              }
+              $stream = $entry.Open()
+              $hasher = [Security.Cryptography.SHA256]::Create()
+              try {
+                $entryHash = [Convert]::ToHexString(
+                  $hasher.ComputeHash($stream)).ToLowerInvariant()
+              } finally {
+                $hasher.Dispose()
+                $stream.Dispose()
+              }
+              if ($entryHash -ne $lockedWheels[$foldedEntry].sha256) {
+                throw "A Store wheel in the ZIP does not match the lock."
+              }
+            }
+            $expectedEntries = @(
+              $lockedWheels.Keys
+              'wheelhouse-manifest.json'
+            )
+            if (@(Compare-Object `
+                ($expectedEntries | Sort-Object) `
+                ($seenEntries.Keys | Sort-Object)).Count -ne 0) {
+              throw "The Store wheelhouse ZIP entry set is not exact."
+            }
+          } finally {
+            $archive.Dispose()
+          }
+
+          New-Item -ItemType Directory -Force `
+            -Path ".release-cache/python" | Out-Null
+          Copy-Item -LiteralPath `
+            (Join-Path $artifactRoot $runtimeArchiveName) `
+            -Destination ".release-cache/python/$runtimeArchiveName"
+          Copy-Item -LiteralPath `
+            (Join-Path $artifactRoot "windows-3.14.10.json") `
+            -Destination ".release-cache/python/windows-3.14.10.json"
+          python tools/prepare_windows_python_runtime.py `
+            --output .python-runtime `
+            --cache .release-cache/python
+          if ($LASTEXITCODE -ne 0) {
+            throw "The same-run runtime failed its committed manifest."
+          }
+          $basePython = (Resolve-Path ".python-runtime/python.exe").Path
+          & $basePython -c "import sys; assert sys.version_info[:3] == (3, 14, 10); assert getattr(sys, '_is_gil_enabled', lambda: True)()"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The reviewed runtime is not normal-GIL CPython 3.14.10."
+          }
+          & $basePython -m venv --clear .protected-release-venv
+          if ($LASTEXITCODE -ne 0) {
+            throw "The protected release environment could not be created."
+          }
+          $releasePython = (Resolve-Path `
+            ".protected-release-venv/Scripts/python.exe").Path
+          & $releasePython -c "import sys; assert sys.prefix != sys.base_prefix; assert sys.version_info[:3] == (3, 14, 10)"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The protected release environment is invalid."
+          }
+
+          Expand-Archive -LiteralPath $wheelArchive `
+            -DestinationPath ".windows-store-wheelhouse"
+          & $releasePython -m pip install `
+            --disable-pip-version-check `
+            --no-index `
+            --find-links .windows-store-wheelhouse `
+            --require-hashes `
+            --only-binary=:all: `
+            -r requirements-windows-store.lock
+          if ($LASTEXITCODE -ne 0) {
+            throw "The protected release dependency install failed closed."
+          }
+          & $releasePython tools/windows_lock.py verify `
+            requirements-windows-store.lock `
+            --requirements requirements-store.txt requirements-build.txt
+          if ($LASTEXITCODE -ne 0) {
+            throw "The protected Store lock does not match its requirements."
+          }
+          & $releasePython tools/prepare_windows_wheelhouse.py `
+            --lock requirements-windows-store.lock `
+            --output .windows-store-wheelhouse `
+            --verify-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "The same-run Store wheelhouse failed offline verification."
+          }
+          & $releasePython -m pip check
+          if ($LASTEXITCODE -ne 0) {
+            throw "The protected release dependencies are inconsistent."
+          }
+          & $releasePython tools/prepare_windows_python_runtime.py `
+            --output .python-runtime `
+            --cache .release-cache/python `
+            --verify-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "The reviewed Python runtime changed during provisioning."
+          }
+          "EASYSORT_RELEASE_PYTHON=$releasePython" |
+            Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Validate protected environment inputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $required = @{
+            "identity" = $env:EASYSORT_IDENTITY_NAME
+            "publisher" = $env:EASYSORT_PUBLISHER
+            "version" = $env:EASYSORT_VERSION
+            "display name" = $env:EASYSORT_DISPLAY_NAME
+            "publisher display name" = $env:EASYSORT_PUBLISHER_DISPLAY_NAME
+            "description" = $env:EASYSORT_DESCRIPTION
+            "asset directory" = $env:EASYSORT_STORE_ASSETS_DIRECTORY
+            "certificate thumbprint" = $env:EASYSORT_CERTIFICATE_THUMBPRINT
+            "timestamp URL" = $env:EASYSORT_TIMESTAMP_URL
+          }
+          foreach ($item in $required.GetEnumerator()) {
+            if ([string]::IsNullOrWhiteSpace($item.Value)) {
+              throw "Protected release $($item.Key) is not configured."
+            }
+          }
+          if ($env:EASYSORT_IDENTITY_NAME -match "(?i)development|placeholder" `
+              -or $env:EASYSORT_PUBLISHER -match "(?i)development|placeholder") {
+            throw "Development or placeholder package identity is forbidden."
+          }
+          if ($env:EASYSORT_CERTIFICATE_THUMBPRINT -notmatch `
+              "^[0-9A-Fa-f ]{40,80}$") {
+            throw "The protected certificate thumbprint is malformed."
+          }
+          if ($env:EASYSORT_TIMESTAMP_URL -notmatch "^https://") {
+            throw "The timestamp service must use HTTPS."
+          }
+          if (-not (Test-Path -LiteralPath `
+              $env:EASYSORT_STORE_ASSETS_DIRECTORY -PathType Container)) {
+            throw "The protected final Store asset directory is unavailable."
+          }
+          $bundle = "build/protected-candidate/dist/EasySort"
+          if (-not (Test-Path -LiteralPath "$bundle/BUILD-INFO.txt" `
+              -PathType Leaf)) {
+            throw "The same-run artifact lacks the complete Store bundle."
+          }
+          $sourceChanges = @(git status --porcelain --untracked-files=normal)
+          if ($LASTEXITCODE -ne 0 -or $sourceChanges.Count -ne 0) {
+            throw "The protected checkout is not clean."
+          }
+
+      - name: Promote only the evidence-complete bundle
+        shell: pwsh
+        run: |
+          & "$env:EASYSORT_RELEASE_PYTHON" `
+            tools/promote_store_release_bundle.py promote `
+            --bundle "build/protected-candidate/dist/EasySort"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The candidate could not cross the protected bundle boundary."
+          }
+          & "$env:EASYSORT_RELEASE_PYTHON" `
+            tools/promote_store_release_bundle.py verify `
+            --bundle "build/protected-candidate/dist/EasySort"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The promoted bundle failed independent strict verification."
+          }
+
+      - name: Require protected-runner disk headroom
+        shell: pwsh
+        run: |
+          & "$env:EASYSORT_RELEASE_PYTHON" tools/store_disk_budget.py `
+            --workspace . `
+            --planned-copy "build/protected-candidate/dist/EasySort" 3 `
+            --reserve-gib 3 `
+            --output "artifacts/protected-store-disk-budget.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The protected runner lacks safe headroom for strict MSIX verification."
+          }
+
+      - name: Stage the final Partner Center identity and artwork
+        shell: pwsh
+        run: |
+          & "$env:EASYSORT_RELEASE_PYTHON" tools/build_msix.py `
+            --input "build/protected-candidate/dist/EasySort" `
+            --staging "build/msix/protected-release-staging" `
+            --identity-name $env:EASYSORT_IDENTITY_NAME `
+            --publisher $env:EASYSORT_PUBLISHER `
+            --version $env:EASYSORT_VERSION `
+            --display-name $env:EASYSORT_DISPLAY_NAME `
+            --publisher-display-name $env:EASYSORT_PUBLISHER_DISPLAY_NAME `
+            --description $env:EASYSORT_DESCRIPTION `
+            --assets-dir $env:EASYSORT_STORE_ASSETS_DIRECTORY `
+            --stage-only
+          if ($LASTEXITCODE -ne 0) {
+            throw "Strict Store MSIX staging failed."
+          }
+
+      - name: Build and independently roundtrip the strict unsigned MSIX
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path artifacts | Out-Null
+          & "$env:EASYSORT_RELEASE_PYTHON" `
+            tools/verify_msix_roundtrip.py package `
+            --staging "build/msix/protected-release-staging" `
+            --output "artifacts/EasySort-unsigned.msix" `
+            --unpack-dir "build/msix/protected-release-unpacked" `
+            --identity-name $env:EASYSORT_IDENTITY_NAME `
+            --publisher $env:EASYSORT_PUBLISHER `
+            --version $env:EASYSORT_VERSION `
+            --strict-release
+          if ($LASTEXITCODE -ne 0) {
+            throw "Strict unsigned MSIX roundtrip failed."
+          }
+          foreach ($path in @(
+              "build/msix/protected-release-staging",
+              "build/msix/protected-release-unpacked")) {
+            Remove-Item -LiteralPath $path -Recurse -Force
+            if (Test-Path -LiteralPath $path) {
+              throw "A verified strict MSIX intermediate remains: $path"
+            }
+          }
+
+      - name: Sign with the protected certificate and verify SignTool
+        shell: pwsh
+        run: |
+          & "$env:EASYSORT_RELEASE_PYTHON" tools/sign_msix.py `
+            "artifacts/EasySort-unsigned.msix" `
+            --output "artifacts/EasySort-signed.msix" `
+            --roundtrip-evidence `
+              "artifacts/EasySort-unsigned.msix.roundtrip.json" `
+            --certificate-thumbprint `
+              $env:EASYSORT_CERTIFICATE_THUMBPRINT `
+            --timestamp-url $env:EASYSORT_TIMESTAMP_URL
+          if ($LASTEXITCODE -ne 0) {
+            throw "Protected MSIX signing or live signature verification failed."
+          }
+
+      - name: Run Windows App Certification Kit on the signed bytes
+        shell: pwsh
+        run: |
+          & "$env:EASYSORT_RELEASE_PYTHON" tools/run_wack.py test `
+            "artifacts/EasySort-signed.msix" `
+            --report "artifacts/wack-report.xml"
+          if ($LASTEXITCODE -ne 0) {
+            throw "The exact self-signed test package did not pass WACK."
+          }
+
+      - name: Install the self-signed test MSIX and prove its Store-signed VCLibs runtime
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $signed = (Resolve-Path "artifacts/EasySort-signed.msix").Path
+          $unsigned = (Resolve-Path "artifacts/EasySort-unsigned.msix").Path
+          $roundtrip = (Resolve-Path `
+            "artifacts/EasySort-unsigned.msix.roundtrip.json").Path
+          $signing = (Resolve-Path `
+            "artifacts/EasySort-signed.msix.signing.json").Path
+          $frameworkCandidate = Join-Path $PWD `
+            "build/protected-candidate/artifacts/Microsoft.VCLibs.x64.14.00.Desktop.appx"
+          $framework = (Resolve-Path -LiteralPath $frameworkCandidate).Path
+          $policyPath = (Resolve-Path `
+            "release/windows_numpy_toolchain.json").Path
+          $policy = Get-Content -LiteralPath $policyPath -Raw |
+            ConvertFrom-Json
+          $frameworkName = $policy.store_framework.name
+          $frameworkPublisher = $policy.store_framework.publisher
+          $frameworkPublisherId = "8wekyb3d8bbwe"
+          $frameworkFamilyName = `
+            "${frameworkName}_${frameworkPublisherId}"
+          $frameworkMinimumVersion = `
+            [version]$policy.store_framework.min_version
+          $frameworkReferenceVersion = `
+            $policy.store_framework.reference_appx.identity_version
+          $frameworkReferenceFullName = `
+            "${frameworkName}_${frameworkReferenceVersion}_x64__${frameworkPublisherId}"
+          $smokeLog = Join-Path $PWD `
+            "artifacts/signed-msix-installed-vclibs-smoke.log"
+          $evidence = Join-Path $PWD `
+            "artifacts/SIGNED-MSIX-INSTALLED-VCLIBS-SMOKE.json"
+          $retainedFramework = Join-Path $PWD `
+            "artifacts/Microsoft.VCLibs.x64.14.00.Desktop.appx"
+          $cleanupState = $env:EASYSORT_PERSISTENT_CLEANUP_STATE
+          if ([string]::IsNullOrWhiteSpace($cleanupState)) {
+            throw "Persistent protected-run cleanup state is not configured."
+          }
+          $packageAddAttempted = $false
+          $frameworkAddAttempted = $false
+          $frameworkAddedFullName = $null
+          $resolvedFrameworkFullName = $null
+          $operationError = $null
+          $cleanupErrors = @()
+
+          function Get-CompatibleVclibsFrameworks {
+            $namedX64 = @(
+              Get-AppxPackage -Name $frameworkName `
+                -PackageTypeFilter Framework `
+                -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.Name -eq $frameworkName `
+                  -and "$($_.Architecture)" -eq "X64"
+              }
+            )
+            $compatible = @(
+              $namedX64 | Where-Object {
+                $_.Publisher -eq $frameworkPublisher `
+                  -and $_.PublisherId -eq $frameworkPublisherId `
+                  -and $_.PackageFamilyName -eq $frameworkFamilyName `
+                  -and ([version]"$($_.Version)") -ge `
+                    $frameworkMinimumVersion `
+                  -and $_.IsDevelopmentMode -is [bool] `
+                  -and $_.IsDevelopmentMode -eq $false `
+                  -and "$($_.SignatureKind)" -eq "Store"
+              }
+            )
+            if ($namedX64.Count -ne $compatible.Count) {
+              throw "An installed x64 VCLibs package failed the Microsoft Store identity or version policy."
+            }
+            if ($compatible.Count -gt 1) {
+              throw "More than one compatible x64 VCLibs framework is registered."
+            }
+            return @($compatible)
+          }
+
+          try {
+            $existing = @(
+              Get-AppxPackage -Name $env:EASYSORT_IDENTITY_NAME `
+                -ErrorAction SilentlyContinue
+            )
+            if ($existing.Count -ne 0) {
+              throw "The final Store package identity is already registered."
+            }
+            $compatibleFrameworks = @(Get-CompatibleVclibsFrameworks)
+            if ($compatibleFrameworks.Count -eq 0) {
+              $frameworkAddAttempted = $true
+              $frameworkAddedFullName = $frameworkReferenceFullName
+              $resolvedFrameworkFullName = $frameworkReferenceFullName
+            } elseif ($compatibleFrameworks.Count -eq 1) {
+              $resolvedFrameworkFullName = `
+                $compatibleFrameworks[0].PackageFullName
+            } else {
+              throw "A unique compatible Microsoft Store-signed VCLibs framework is required."
+            }
+            $stateTemporary = `
+              "$cleanupState.$($env:GITHUB_RUN_ID).tmp"
+            if (Test-Path -LiteralPath $stateTemporary) {
+              throw "A stale cleanup-state temporary file already exists."
+            }
+            @{
+              schema_version = 3
+              repository = $env:GITHUB_REPOSITORY
+              source_commit = $env:GITHUB_SHA
+              workflow_run_id = $env:GITHUB_RUN_ID
+              workflow_run_attempt = $env:GITHUB_RUN_ATTEMPT
+              identity_name = $env:EASYSORT_IDENTITY_NAME
+              publisher = $env:EASYSORT_PUBLISHER
+              framework_name = $frameworkName
+              framework_full_name = $resolvedFrameworkFullName
+              framework_added = $frameworkAddAttempted
+            } | ConvertTo-Json | Set-Content `
+              -LiteralPath $stateTemporary -Encoding utf8
+            Move-Item -LiteralPath $stateTemporary `
+              -Destination $cleanupState
+            if ($frameworkAddAttempted) {
+              Write-Host "Installing the pinned Microsoft-signed VCLibs fallback."
+              Add-AppxPackage -Path $framework
+              $compatibleFrameworks = @(Get-CompatibleVclibsFrameworks)
+              if ($compatibleFrameworks.Count -ne 1 `
+                  -or $compatibleFrameworks[0].PackageFullName -ne `
+                    $frameworkReferenceFullName) {
+                throw "The pinned Microsoft Store-signed VCLibs fallback was not installed exactly once."
+              }
+            }
+            Write-Host "Using VCLibs runtime $resolvedFrameworkFullName."
+            $packageAddAttempted = $true
+            Add-AppxPackage -Path $signed -ForceApplicationShutdown
+            $signTools = @(
+              Get-ChildItem `
+                "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" `
+                -File -ErrorAction SilentlyContinue |
+              Sort-Object -Property FullName
+            )
+            if ($signTools.Count -eq 0) {
+              throw "Windows SDK SignTool.exe was not found."
+            }
+            $signTool = $signTools[-1].FullName
+            $common = @(
+              "--unsigned-msix", $unsigned,
+              "--signed-msix", $signed,
+              "--roundtrip-evidence", $roundtrip,
+              "--signing-evidence", $signing,
+              "--framework-appx", $framework,
+              "--framework-package-full-name", $resolvedFrameworkFullName,
+              "--policy", $policyPath,
+              "--smoke-log", $smokeLog,
+              "--repository", $env:GITHUB_REPOSITORY,
+              "--source-commit", $env:GITHUB_SHA,
+              "--run-id", $env:GITHUB_RUN_ID,
+              "--run-attempt", $env:GITHUB_RUN_ATTEMPT,
+              "--signtool", $signTool
+            )
+            & "$env:EASYSORT_RELEASE_PYTHON" `
+              tools/store_signed_install_smoke.py record `
+              @common --output $evidence
+            if ($LASTEXITCODE -ne 0) {
+              throw "Self-signed test installed-smoke evidence creation failed."
+            }
+            & "$env:EASYSORT_RELEASE_PYTHON" `
+              tools/store_signed_install_smoke.py verify `
+              @common --evidence $evidence
+            if ($LASTEXITCODE -ne 0) {
+              throw "Self-signed test installed-smoke evidence did not reproduce."
+            }
+            Copy-Item -LiteralPath $framework `
+              -Destination $retainedFramework
+          } catch {
+            $operationError = $_
+          } finally {
+            try {
+              if ($packageAddAttempted) {
+                $cleanupPackages = @(
+                  Get-AppxPackage -Name $env:EASYSORT_IDENTITY_NAME `
+                    -ErrorAction SilentlyContinue |
+                  Where-Object {
+                    $_.Publisher -eq $env:EASYSORT_PUBLISHER
+                  }
+                )
+                foreach ($item in $cleanupPackages) {
+                  Remove-AppxPackage -Package $item.PackageFullName `
+                    -ErrorAction Stop
+                }
+              }
+            } catch {
+              $cleanupErrors += "App cleanup failed: $($_.Exception.Message)"
+            }
+            try {
+              if ($frameworkAddAttempted) {
+                $addedFrameworks = @(
+                  Get-AppxPackage -Name $frameworkName `
+                    -PackageTypeFilter Framework `
+                    -ErrorAction SilentlyContinue |
+                  Where-Object {
+                    $_.PackageFullName -eq $frameworkAddedFullName
+                  }
+                )
+                foreach ($item in $addedFrameworks) {
+                  Remove-AppxPackage -Package $item.PackageFullName `
+                    -ErrorAction Stop
+                }
+              }
+            } catch {
+              $cleanupErrors += `
+                "Framework cleanup failed: $($_.Exception.Message)"
+            }
+          }
+          if ($packageAddAttempted -and @(
+              Get-AppxPackage -Name $env:EASYSORT_IDENTITY_NAME `
+                -ErrorAction SilentlyContinue |
+              Where-Object { $_.Publisher -eq $env:EASYSORT_PUBLISHER }
+            ).Count -ne 0) {
+            $cleanupErrors += `
+              "The final Store MSIX remained installed after cleanup."
+          }
+          if ($frameworkAddAttempted -and @(
+              Get-AppxPackage -Name $frameworkName `
+                -PackageTypeFilter Framework `
+                -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.PackageFullName -eq $frameworkAddedFullName
+              }
+            ).Count -ne 0) {
+            $cleanupErrors += `
+              "The CI-installed VCLibs framework remained after cleanup."
+          }
+          if ($operationError) {
+            if ($cleanupErrors.Count -ne 0) {
+              throw ($operationError.Exception.Message + `
+                " | " + ($cleanupErrors -join " | "))
+            }
+            throw $operationError
+          }
+          if ($cleanupErrors.Count -ne 0) {
+            throw ($cleanupErrors -join " | ")
+          }
+
+      - name: Recheck protected-runner package cleanup
+        if: ${{ always() }}
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $cleanupState = $env:EASYSORT_PERSISTENT_CLEANUP_STATE
+          if ([string]::IsNullOrWhiteSpace($cleanupState)) {
+            throw "Persistent protected-run cleanup state is not configured."
+          }
+          if (-not (Test-Path -LiteralPath $cleanupState -PathType Leaf)) {
+            Write-Host "No final MSIX installation was attempted."
+            exit 0
+          }
+          $state = Get-Content -LiteralPath $cleanupState -Raw |
+            ConvertFrom-Json
+          $policy = Get-Content -LiteralPath `
+            "release/windows_numpy_toolchain.json" -Raw |
+            ConvertFrom-Json
+          $expectedFrameworkName = $policy.store_framework.name
+          $expectedFrameworkMinimumVersion = `
+            [version]$policy.store_framework.min_version
+          $expectedFrameworkReferenceVersion = `
+            $policy.store_framework.reference_appx.identity_version
+          $expectedFrameworkReferenceFullName = `
+            "${expectedFrameworkName}_${expectedFrameworkReferenceVersion}_x64__8wekyb3d8bbwe"
+          $frameworkPattern = "^" + `
+            [regex]::Escape($expectedFrameworkName) + `
+            "_([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)_x64__8wekyb3d8bbwe$"
+          $frameworkMatch = [regex]::Match(
+            [string]$state.framework_full_name, $frameworkPattern)
+          [version]$stateFrameworkVersion = [version]"0.0.0.0"
+          if ($state.schema_version -ne 3 `
+              -or $state.repository -ne $env:GITHUB_REPOSITORY `
+              -or $state.source_commit -ne $env:GITHUB_SHA `
+              -or "$($state.workflow_run_id)" -ne $env:GITHUB_RUN_ID `
+              -or "$($state.workflow_run_attempt)" -ne `
+                $env:GITHUB_RUN_ATTEMPT `
+              -or $state.identity_name -ne $env:EASYSORT_IDENTITY_NAME `
+              -or $state.publisher -ne $env:EASYSORT_PUBLISHER `
+              -or $state.framework_name -ne $expectedFrameworkName `
+              -or -not $frameworkMatch.Success `
+              -or -not [version]::TryParse(
+                $frameworkMatch.Groups[1].Value,
+                [ref]$stateFrameworkVersion) `
+              -or $stateFrameworkVersion -lt `
+                $expectedFrameworkMinimumVersion `
+              -or $state.framework_added -isnot [bool] `
+              -or ($state.framework_added -and `
+                $state.framework_full_name -ne `
+                  $expectedFrameworkReferenceFullName)) {
+            throw "Protected-runner cleanup state is invalid."
+          }
+          $packages = @(
+            Get-AppxPackage -Name $state.identity_name `
+              -ErrorAction SilentlyContinue |
+            Where-Object { $_.Publisher -eq $state.publisher }
+          )
+          foreach ($item in $packages) {
+            Remove-AppxPackage -Package $item.PackageFullName `
+              -ErrorAction Stop
+          }
+          if ($state.framework_added) {
+            $frameworks = @(
+              Get-AppxPackage -Name $state.framework_name `
+                -PackageTypeFilter Framework `
+                -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.PackageFullName -eq $state.framework_full_name
+              }
+            )
+            foreach ($item in $frameworks) {
+              Remove-AppxPackage -Package $item.PackageFullName `
+                -ErrorAction Stop
+            }
+          }
+          if (@(
+              Get-AppxPackage -Name $state.identity_name `
+                -ErrorAction SilentlyContinue |
+              Where-Object { $_.Publisher -eq $state.publisher }
+            ).Count -ne 0) {
+            throw "The final Store MSIX remains installed after cleanup."
+          }
+          if ($state.framework_added -and @(
+              Get-AppxPackage -Name $state.framework_name `
+                -PackageTypeFilter Framework `
+                -ErrorAction SilentlyContinue |
+              Where-Object {
+                $_.PackageFullName -eq $state.framework_full_name
+              }
+            ).Count -ne 0) {
+            throw "The CI-installed VCLibs framework remains after cleanup."
+          }
+          Remove-Item -LiteralPath $cleanupState -Force
+
+      - name: Require every automated release gate again
+        shell: pwsh
+        run: |
+          & "$env:EASYSORT_RELEASE_PYTHON" tools/release_readiness.py `
+            --bundle "build/protected-candidate/dist/EasySort" `
+            --msix-roundtrip `
+              "artifacts/EasySort-unsigned.msix.roundtrip.json" `
+            --signed-msix "artifacts/EasySort-signed.msix" `
+            --signing-evidence `
+              "artifacts/EasySort-signed.msix.signing.json" `
+            --wack-report "artifacts/wack-report.xml" `
+            --wack-evidence "artifacts/wack-report.xml.evidence.json" `
+            --signed-install-smoke-evidence `
+              "artifacts/SIGNED-MSIX-INSTALLED-VCLIBS-SMOKE.json" `
+            --signed-install-smoke-log `
+              "artifacts/signed-msix-installed-vclibs-smoke.log" `
+            --vclibs-framework-appx `
+              "artifacts/Microsoft.VCLibs.x64.14.00.Desktop.appx" `
+            --require-automated `
+            --json `
+            --output "artifacts/release-readiness.json"
+          if ($LASTEXITCODE -ne 0) {
+            throw "At least one automated release gate remains blocked."
+          }
+          $report = Get-Content `
+            -LiteralPath "artifacts/release-readiness.json" -Raw |
+            ConvertFrom-Json
+          if ($report.automated_ready -ne $true `
+              -or $report.ready_for_public_store_release -ne $false `
+              -or $report.manual_approval_required -ne $true `
+              -or $report.summary.manual_required -le 0) {
+            throw "Release readiness must preserve the external manual gates."
+          }
+
+      - name: Upload unsigned submission candidate and self-signed test evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: EasySort-protected-store-submission-and-test-evidence-manual-submission-required
+          path: |
+            artifacts/EasySort-unsigned.msix
+            artifacts/EasySort-unsigned.msix.sha256
+            artifacts/EasySort-unsigned.msix.roundtrip.json
+            artifacts/EasySort-signed.msix
+            artifacts/EasySort-signed.msix.sha256
+            artifacts/EasySort-signed.msix.signing.json
+            artifacts/wack-report.xml
+            artifacts/wack-report.xml.evidence.json
+            artifacts/SIGNED-MSIX-INSTALLED-VCLIBS-SMOKE.json
+            artifacts/signed-msix-installed-vclibs-smoke.log
+            artifacts/Microsoft.VCLibs.x64.14.00.Desktop.appx
+            artifacts/release-readiness.json
+            artifacts/protected-store-disk-budget.json
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      # Deliberately no Partner Center API, Store submission, GitHub Release,
+      # or public upload step.  A publisher must still inspect and explicitly
+      # authorize the exact retained unsigned package before submission. The
+      # self-signed copy is retained only for WACK and installation testing.

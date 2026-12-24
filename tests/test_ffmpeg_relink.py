@@ -88,6 +88,17 @@ class ProfileTests(unittest.TestCase):
                 'expected_source_package_count'], 190)
         self.assertEqual(
             environment['apt_snapshot']['id'], '20261114T180000Z')
+        bundle = environment['apt_snapshot']['ca_bundle']
+        self.assertEqual(bundle['deb_size'], 159378)
+        self.assertEqual(
+            bundle['deb_sha256'],
+            '641de77d8f142cfd62a1a6f964ba67b20754d3337c480efb529d086075a06c9a')
+        self.assertEqual(
+            bundle['path'], 'release/ubuntu-snapshot-ca-certificates.crt')
+        self.assertEqual(bundle['size'], 219342)
+        self.assertEqual(
+            bundle['sha256'],
+            '6d84ab71cb726c0641b0af84303c316e3fa50db941dc8507d09045eb2fa5d238')
         docker_replacement = profile['recipe']['replacements'][0]['new']
         self.assertIn(environment['apt_snapshot']['uri'], docker_replacement)
         self.assertIn('APT::Update::Error-Mode', docker_replacement)
@@ -124,25 +135,36 @@ class ProfileTests(unittest.TestCase):
                 ffmpeg_relink.RelinkError, 'complete package inventory'):
             ffmpeg_relink.verify_toolchain_report(missing_package, profile)
 
-    def test_profile_load_binds_exact_repository_inventory_bytes(self):
+    def test_profile_load_binds_exact_inventory_and_ca_bundle_bytes(self):
         source_profile = json.loads(
             ffmpeg_relink.DEFAULT_PROFILE.read_text(encoding='utf-8'))
-        source_inventory = (
-            ffmpeg_relink.PROJECT_ROOT
-            / source_profile['build_environment']['package_inventory_file'])
+        environment = source_profile['build_environment']
+        bundle_file = environment['apt_snapshot']['ca_bundle']['path']
+        bundle = (ffmpeg_relink.PROJECT_ROOT / bundle_file).read_bytes()
+        inventory_file = environment['package_inventory_file']
         with tempfile.TemporaryDirectory() as temporary:
             repository = Path(temporary)
             profile_path = repository / 'release' / 'profile.json'
-            inventory_path = (
-                repository
-                / source_profile['build_environment'][
-                    'package_inventory_file'])
+            inventory_path = repository / inventory_file
+            bundle_path = repository / bundle_file
             profile_path.parent.mkdir(parents=True)
-            inventory_path.write_bytes(source_inventory.read_bytes())
+            inventory_path.write_bytes(
+                (ffmpeg_relink.PROJECT_ROOT / inventory_file).read_bytes())
             profile_path.write_text(
                 json.dumps(source_profile), encoding='utf-8')
             with mock.patch.object(
                     ffmpeg_relink, 'PROJECT_ROOT', repository):
+                with self.assertRaisesRegex(
+                        ffmpeg_relink.RelinkError,
+                        'CA bundle is missing or unsafe'):
+                    ffmpeg_relink.load_profile(profile_path)
+                for changed in (bundle[:-1], b'!' + bundle[1:]):
+                    bundle_path.write_bytes(changed)
+                    with self.assertRaisesRegex(
+                            ffmpeg_relink.RelinkError,
+                            'CA bundle size or SHA-256'):
+                        ffmpeg_relink.load_profile(profile_path)
+                bundle_path.write_bytes(bundle)
                 ffmpeg_relink.load_profile(profile_path)
                 original_link_check = (
                     ffmpeg_relink._is_link_or_reparse_point)
@@ -169,6 +191,33 @@ class ProfileTests(unittest.TestCase):
                         ffmpeg_relink.RelinkError,
                         'inventory is missing or unsafe'):
                     ffmpeg_relink.load_profile(profile_path)
+
+    def test_profile_rejects_invalid_ca_bundle_pins(self):
+        profile = ffmpeg_relink.load_profile()
+        snapshot = profile['build_environment']['apt_snapshot']
+        bundle = snapshot.pop('ca_bundle')
+        with tempfile.TemporaryDirectory() as temporary:
+            profile_path = Path(temporary) / 'profile.json'
+            profile_path.write_text(json.dumps(profile), encoding='utf-8')
+            with self.assertRaisesRegex(ffmpeg_relink.RelinkError, 'CA bundle'):
+                ffmpeg_relink.load_profile(profile_path)
+            for key, value in (
+                    ('package', 'other'), ('version', '20240204'),
+                    ('deb_filename', 'other.deb'), ('deb_sha256', 'g' * 64),
+                    ('sha256', 'a' * 63), ('deb_size', True),
+                    ('deb_size', 0), ('size', -1), ('size', 219342.0),
+                    ('path', '/release/bundle.crt'),
+                    ('path', 'other/bundle.crt'),
+                    ('path', 'release/../bundle.crt'),
+                    ('path', 'release/C:/bundle.crt'),
+                    ('path', r'release/..\bundle.crt')):
+                with self.subTest(key=key, value=value):
+                    snapshot['ca_bundle'] = {**bundle, key: value}
+                    profile_path.write_text(
+                        json.dumps(profile), encoding='utf-8')
+                    with self.assertRaisesRegex(
+                            ffmpeg_relink.RelinkError, 'CA bundle (pin|path)'):
+                        ffmpeg_relink.load_profile(profile_path)
 
     def test_profile_source_hash_mismatch_is_rejected(self):
         profile = ffmpeg_relink.load_profile()
@@ -324,6 +373,62 @@ class BinaryTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_prepare_workspace_bootstraps_snapshot_ca_before_apt(self):
+        profile = ffmpeg_relink.load_profile()
+        environment = profile['build_environment']
+        bundle = environment['apt_snapshot']['ca_bundle']
+        recipe = profile['recipe']
+        source = next(item for item in profile['sources']
+                      if item['id'] == recipe['source_id'])
+        profile['sources'] = [source]
+        recipe['required_files'] = ['docker/Dockerfile']
+        recipe['replacements'] = [
+            item for item in recipe['replacements']
+            if item['path'] == 'docker/Dockerfile']
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / 'archives' / source['filename']
+            archive.parent.mkdir()
+            with tarfile.open(archive, 'w:gz') as stream:
+                original = b'FROM ubuntu:24.04\nRUN apt-get update\n'
+                info = tarfile.TarInfo(
+                    f'upstream/{recipe["subdirectory"]}/docker/Dockerfile')
+                info.size = len(original)
+                stream.addfile(info, io.BytesIO(original))
+            source['sha256'] = ffmpeg_relink.sha256_file(archive)
+            manifest = root / 'manifest.json'
+            manifest.write_text(json.dumps({
+                'schema_version': 1,
+                'sources': [{**source, 'required_for_release': True}],
+            }), encoding='utf-8')
+            profile_path = root / 'profile.json'
+            profile_path.write_text(json.dumps(profile), encoding='utf-8')
+            workspace = root / 'workspace'
+            inputs = ffmpeg_relink.prepare_workspace(
+                root, workspace, profile_path=profile_path,
+                source_manifest_path=manifest)
+            docker = workspace / 'app' / 'docker'
+            ca_path = docker / 'ca-certificates.crt'
+            self.assertEqual(
+                ffmpeg_relink.sha256_file(ca_path), bundle['sha256'])
+            self.assertIn({
+                'path': 'docker/ca-certificates.crt',
+                'sha256': bundle['sha256'],
+                'size': bundle['size'],
+            }, inputs['recipe_files'])
+            dockerfile = (docker / 'Dockerfile').read_text(encoding='utf-8')
+            copy = 'COPY ca-certificates.crt /etc/ssl/certs/ca-certificates.crt'
+            self.assertTrue(dockerfile.startswith(
+                f'FROM {environment["base_image"]["reference"]}\n{copy}\n'))
+            self.assertLess(dockerfile.index(copy), dockerfile.index('apt-get'))
+            ffmpeg_relink.verify_prepared_workspace(
+                workspace, inputs, profile, profile_path)
+            ca_path.write_bytes(b'tampered')
+            with self.assertRaisesRegex(
+                    ffmpeg_relink.RelinkError, 'ca-certificates.crt'):
+                ffmpeg_relink.verify_prepared_workspace(
+                    workspace, inputs, profile, profile_path)
+
     def test_prepared_workspace_recipe_is_rechecked_before_recording(self):
         profile = ffmpeg_relink.load_profile()
         with tempfile.TemporaryDirectory() as temporary:

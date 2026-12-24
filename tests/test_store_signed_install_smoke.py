@@ -167,7 +167,7 @@ class SignedInstallEvidenceTests(unittest.TestCase):
     def _patches(self):
         build_info = (
             f'Source-Commit: {self.commit}\n'
-            'Source-Repository: https://github.com/autodesa/sort_photos_ai\n'
+            'Source-Repository: https://github.com/autodesa/easysort\n'
         ).encode()
 
         def member_bytes(_package, _inventory, name):
@@ -249,7 +249,7 @@ class SignedInstallEvidenceTests(unittest.TestCase):
             'package_family_name': 'autodesa.EasySort_abcdefghijklm',
             'framework_package_full_name': self.framework_full,
             'live_capture': self.live_capture,
-            'repository': 'autodesa/sort_photos_ai',
+            'repository': 'autodesa/easysort',
             'source_commit': self.commit,
             'run_id': '123',
             'run_attempt': '2',

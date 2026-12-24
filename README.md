@@ -460,6 +460,14 @@ If a source file's size, modification time, or file identity changes during hash
 
 If another process is already using the same destination, a second process exits without starting.
 
+### If a drive letter or folder location changes
+
+The processing history records the absolute paths of source files and destination copies. If the drive letter or folder location of the source or destination changes (for example after remounting a drive), a recorded destination copy can no longer be verified as being inside the destination. Affected files, including ones already processed, are then classified and copied again, which can add extra copies to the destination. Source files are never modified or deleted.
+
+To resume where you left off, restore the original drive letter and folder locations, then rerun exactly the same command as before the interruption. If you run with the changed locations, `--dest` must still point at the same folder as before (the folder containing `progress.sqlite3`). Pointing it at a different folder, such as a drive root, cannot read the history and does not resume.
+
+On Windows, restore a drive letter in Disk Management: right-click the drive, choose "Change Drive Letter and Paths", then "Change", and pick the letter. If two drives have swapped letters, they cannot be swapped directly: first change one of them to a free letter (for example X:), then change the other to its original letter, and finally change the first one to the remaining letter. Close every program using those drives before changing their letters.
+
 <a id="section-9"></a>
 
 ## 9. Management files

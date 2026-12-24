@@ -1398,7 +1398,7 @@ def verify_recursive_graph(
     return selected
 
 
-def verify_main_fail_closed(config: dict, path: Path) -> None:
+def verify_main_parent_pin(config: dict, path: Path) -> dict:
     try:
         value = json.loads(path.read_text(encoding='utf-8'))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -1414,6 +1414,11 @@ def verify_main_fail_closed(config: dict, path: Path) -> None:
             or parent.get('tree') != config['parent_tree']):
         raise PdfiumDepsError(
             'Main source manifest does not pin the reviewed PDFium root.')
+    return value
+
+
+def verify_main_fail_closed(config: dict, path: Path) -> None:
+    value = verify_main_parent_pin(config, path)
     blockers = value.get('release_blockers')
     blocker = next((item for item in blockers or [] if isinstance(item, dict)
                     and item.get('id') ==

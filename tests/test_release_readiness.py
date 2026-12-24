@@ -13,7 +13,7 @@ from unittest import mock
 from tools import release_readiness
 
 
-def test_args(root: Path) -> SimpleNamespace:
+def build_args(root: Path) -> SimpleNamespace:
     return SimpleNamespace(
         project_root=root,
         bundle=root / 'bundle',
@@ -47,7 +47,7 @@ class AggregateTests(unittest.TestCase):
 
     def test_automated_success_cannot_self_approve_manual_gates(self):
         with tempfile.TemporaryDirectory() as temporary:
-            args = test_args(Path(temporary))
+            args = build_args(Path(temporary))
             success = ('verified', {'sha256': 'a' * 64})
             with (
                     mock.patch.object(
@@ -101,7 +101,7 @@ class AggregateTests(unittest.TestCase):
 
     def test_independent_failures_are_reported_together(self):
         with tempfile.TemporaryDirectory() as temporary:
-            report = release_readiness.evaluate(test_args(Path(temporary)))
+            report = release_readiness.evaluate(build_args(Path(temporary)))
         self.assertFalse(report['automated_ready'])
         self.assertFalse(report['ready_for_public_store_release'])
         self.assertGreater(report['summary']['automated_blocked'], 1)
@@ -111,7 +111,7 @@ class AggregateTests(unittest.TestCase):
 
     def test_checkout_without_build_reports_only_missing_bundle_files(self):
         with tempfile.TemporaryDirectory() as temporary:
-            args = test_args(Path(temporary))
+            args = build_args(Path(temporary))
             args.project_root = release_readiness.PROJECT_ROOT
             args.trusted_source_manifest = release_readiness.DEFAULT_SOURCE_MANIFEST
             report = release_readiness.evaluate(args)
@@ -141,7 +141,7 @@ class AggregateTests(unittest.TestCase):
 
     def test_missing_original_is_detected_even_with_packaged_copy(self):
         with tempfile.TemporaryDirectory() as temporary:
-            args = test_args(Path(temporary))
+            args = build_args(Path(temporary))
             copy = args.bundle / 'Third-Party Sources' / 'README.md'
             copy.parent.mkdir(parents=True)
             copy.touch()

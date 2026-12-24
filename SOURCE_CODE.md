@@ -12,13 +12,13 @@ revision used to build that package, and the ZIP contains the tracked
 application source and build scripts from that revision. The same source is
 available from:
 
-https://github.com/autodesa/sort_photos_ai
+https://github.com/autodesa/easysort
 
 To obtain the matching revision, replace `<commit>` below with the complete
 `Source-Commit` value from `BUILD-INFO.txt`:
 
-- Repository view: `https://github.com/autodesa/sort_photos_ai/tree/<commit>`
-- Source archive: `https://github.com/autodesa/sort_photos_ai/archive/<commit>.zip`
+- Repository view: `https://github.com/autodesa/easysort/tree/<commit>`
+- Source archive: `https://github.com/autodesa/easysort/archive/<commit>.zip`
 
 The source repository must be publicly accessible before an official binary is
 distributed. A binary package must not be redistributed if its exact
@@ -80,4 +80,4 @@ part of that release obligation.
 
 If the matching source or license material cannot be accessed, open an issue:
 
-https://github.com/autodesa/sort_photos_ai/issues
+https://github.com/autodesa/easysort/issues

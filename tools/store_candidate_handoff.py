@@ -213,6 +213,9 @@ def create_evidence(
     try:
         final_value = ffmpeg_relink.verify_final_evidence(
             final_evidence, build_evidence, smoke_evidence, rebuilt_binary,
+            profile_path=(source_root / ffmpeg_relink.ATTACHMENT_DIR_NAME
+                          / ffmpeg_relink.ATTACHMENT_FILENAMES['profile']),
+            source_manifest_path=source_manifest_path,
             input_evidence_path=input_evidence)
     except ffmpeg_relink.RelinkError as exc:
         raise HandoffError(f'Final FFmpeg evidence is invalid: {exc}') from exc

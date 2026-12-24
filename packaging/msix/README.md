@@ -33,6 +33,12 @@ Place these PNG files in one directory:
 - <code>Wide310x150Logo.png</code> — 310x150
 - <code>Square310x310Logo.png</code> — 310x310
 
+The reviewed final assets for this project are kept in
+<code>packaging/msix/assets/</code> in this repository (approved by the
+publisher on 2026-12-20). Pass that directory as <code>--assets-dir</code>,
+or point <code>EASYSORT_STORE_ASSETS_DIRECTORY</code> at a byte-identical
+copy of it on the protected runner.
+
 For a packaging test only,
 <code>--allow-placeholder-assets</code> generates deterministic blue
 placeholders. Never submit those placeholders to the Store.

@@ -97,13 +97,13 @@ class ReleaseBindingTests(unittest.TestCase):
             wheelhouse_manifest_relative=Path(
                 'WINDOWS-STORE-WHEELHOUSE-MANIFEST.json'),
             expected_repository_url=(
-                'https://github.com/autodesa/sort_photos_ai'),
+                'https://github.com/autodesa/easysort'),
             require_source_locations=True)
 
     def _add_strict_locations(self, *, repository=None, tree=None,
                               archive_url=None):
         repository = repository or (
-            'https://github.com/autodesa/sort_photos_ai')
+            'https://github.com/autodesa/easysort')
         tree = tree or f'{repository}/tree/{self.commit}'
         lines = [
             f'Source-Repository: {repository}',
@@ -158,7 +158,7 @@ class ReleaseBindingTests(unittest.TestCase):
 
     def test_strict_source_locations_are_bound_to_official_commit(self):
         self._add_strict_locations(archive_url=(
-            'https://github.com/autodesa/sort_photos_ai/archive/'
+            'https://github.com/autodesa/easysort/archive/'
             f'{self.commit}.zip'))
         value = self._verify_strict_locations()
         self.assertEqual(value['source_commit'], self.commit)
@@ -173,7 +173,7 @@ class ReleaseBindingTests(unittest.TestCase):
 
     def test_strict_source_tree_substitution_is_rejected(self):
         self._add_strict_locations(tree=(
-            'https://github.com/autodesa/sort_photos_ai/tree/main'))
+            'https://github.com/autodesa/easysort/tree/main'))
         with self.assertRaisesRegex(
                 release_integrity.ReleaseIntegrityError,
                 'does not identify Source-Commit'):
@@ -181,14 +181,14 @@ class ReleaseBindingTests(unittest.TestCase):
 
     def test_present_source_archive_url_must_be_exact(self):
         self._add_strict_locations(archive_url=(
-            'https://github.com/autodesa/sort_photos_ai/archive/main.zip'))
+            'https://github.com/autodesa/easysort/archive/main.zip'))
         with self.assertRaisesRegex(
                 release_integrity.ReleaseIntegrityError,
                 'Source-Archive-URL'):
             self._verify_strict_locations()
 
     def test_strict_package_must_name_embedded_source_archive(self):
-        repository = 'https://github.com/autodesa/sort_photos_ai'
+        repository = 'https://github.com/autodesa/easysort'
         path = self.bundle / 'BUILD-INFO.txt'
         path.write_text(
             path.read_text(encoding='utf-8')

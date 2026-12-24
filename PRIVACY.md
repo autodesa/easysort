@@ -52,9 +52,12 @@ EasySort may create the following data on the user's computer:
 - a log copy at another location only when the user chooses **Save log**.
 
 Logs may include filenames, paths, model names, categories, progress messages,
-and error details. EasySort automatically retains no more than the 20 newest
-session logs in its standard log directory. Destination data remains until the
-user deletes it. Local files use the protections provided by the user's device
+and error details. When a new session starts, EasySort removes older
+session logs from its standard log directory on a best-effort basis,
+aiming to keep roughly the 20 newest; because cleanup errors are
+ignored, older logs may remain. Log copies the user saves elsewhere
+with **Save log** are separate and are not removed by this cleanup.
+Destination data remains until the user deletes it. Local files use the protections provided by the user's device
 and selected filesystem; EasySort does not separately encrypt them.
 
 ### Disclosure and support
@@ -79,9 +82,12 @@ Windows file-management tools. Because EasySort does not maintain a publisher
 account or server-side copy of this data, autodesa normally has no remote copy
 to access, correct, or delete.
 
-For information voluntarily submitted to the publisher, open a minimal request
-at <https://github.com/autodesa/sort_photos_ai/issues> and ask for a private
-contact method. Do not place personal information in the public request.
+For privacy inquiries and requests about information voluntarily submitted to
+the publisher, use the publisher's [privacy contact form](https://docs.google.com/forms/d/e/1FAIpQLSeTVjVJwxaG5Faf3SWdEoWXAOVzpRQcdfrvoO7_OgnjPyowdw/viewform).
+
+For general questions, support, and bug reports, use
+<https://github.com/autodesa/easysort/issues>. Do not place personal
+information in a public GitHub issue.
 
 ### Security and sensitive files
 
@@ -110,22 +116,25 @@ EasySortは、選択された写真、動画、PDFを利用者のPC内で整理�
 利用者自身がOllamaとモデルの設定も確認してください。
 
 振り分け先には整理済みファイル、`results.csv`、`progress.sqlite3`、設定ファイル
-が作られます。Windowsでは`%LOCALAPPDATA%\EasySort\logs`に最大20件のログを
-保持します。ログにはファイル名、パス、モデル名、カテゴリ、エラー等が含まれる
+が作られます。Windowsでは`%LOCALAPPDATA%\EasySort\logs`にログを保存し、新しいセッションの開始時に古いログを
+ベストエフォートで整理して、概ね最新20件程度に保ちます。ただし削除に
+失敗した場合はそのまま残ることがあります。利用者が標準のログフォルダ以外に保存したコピーは、この整理の対象外です。ログにはファイル名、パス、モデル名、カテゴリ、エラー等が含まれる
 場合があります。これらは通常のWindowsの操作で確認・削除できます。
 
 サポート目的でログ等を送る場合だけ、利用者が選んだ情報をautodesaが受け取り
 ます。公開GitHub Issueへ個人情報、未加工のログ、私的ファイルを添付しないで
-ください。Microsoft StoreとOllamaによる処理には、それぞれのプライバシー条件
+ください。autodesaへ任意で送った情報に関するプライバシーのお問い合わせや
+ご依頼には、[専用フォーム](https://docs.google.com/forms/d/e/1FAIpQLSeTVjVJwxaG5Faf3SWdEoWXAOVzpRQcdfrvoO7_OgnjPyowdw/viewform)をご利用ください。
+Microsoft StoreとOllamaによる処理には、それぞれのプライバシー条件
 が適用されます。
 
 ## Store publication requirement
 
 Microsoft Store policy requires a privacy-policy URL for Win32 products. Before
 submission, publish this policy at a stable HTTPS URL, enter that exact URL in
-Partner Center, add an in-application link where required, and replace the
-public-issue contact flow with a private contact method suitable for privacy
-requests.
+Partner Center, and add an in-application link where required. The publisher
+has replaced the public-issue contact flow for privacy requests with the
+private contact form linked above.
 
 Official sources reviewed on 14 November 2026:
 

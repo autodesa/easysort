@@ -69,7 +69,7 @@ DEFAULT_TRUSTED_RUNTIME_MANIFEST = (
 DEFAULT_TRUSTED_NUMPY_POLICY = (
     PROJECT_ROOT / 'release' / 'windows_numpy_toolchain.json')
 DEFAULT_TRUSTED_STORE_LOCK = PROJECT_ROOT / 'requirements-windows-store.lock'
-OFFICIAL_REPOSITORY_URL = 'https://github.com/autodesa/sort_photos_ai'
+OFFICIAL_REPOSITORY_URL = 'https://github.com/autodesa/easysort'
 
 STORE_BUILD_PROFILE = 'store-no-heif'
 STORE_DEPENDENCY_LOCK = Path('requirements-windows-store.lock')
@@ -792,11 +792,14 @@ def verify_binary_inventory(input_dir: Path, trusted_policy_path: Path) -> None:
     runtime_rules = policy.get('runtime_rules')
     relink_evidence = policy.get('verified_relink_evidence')
     pdfium_evidence = policy.get('verified_pdfium_rebuild_evidence')
+    pdfium_build_tools = policy.get('verified_pdfium_build_tools')
     if (not isinstance(applications, dict)
             or not isinstance(distributions, dict)
             or not isinstance(runtime_rules, list)
             or not isinstance(relink_evidence, dict)
             or not isinstance(pdfium_evidence, dict)
+            or not isinstance(pdfium_build_tools, list)
+            or not pdfium_build_tools
             or relink_evidence.get('id') != ffmpeg_relink.ATTACHMENT_ID
             or relink_evidence.get('profile_id')
             != 'opencv-ffmpeg-x64-relink'
@@ -849,6 +852,15 @@ def verify_binary_inventory(input_dir: Path, trusted_policy_path: Path) -> None:
         raise MsixBuildError(
             f'PDFium rebuild cannot support the binary inventory: {exc}') \
             from exc
+    try:
+        pdfium_build_tool_origins = (
+            audit_windows_binaries.verified_pdfium_build_tool_origins(
+                input_dir, policy, available_source_ids))
+    except audit_windows_binaries.BinaryAuditError as exc:
+        raise MsixBuildError(str(exc)) from exc
+    pdfium_build_tools_by_path = {
+        item['path']: item for item in pdfium_build_tools
+    }
     runtime_by_id = {
         item.get('id'): item for item in runtime_rules if isinstance(item, dict)
     }
@@ -881,6 +893,7 @@ def verify_binary_inventory(input_dir: Path, trusted_policy_path: Path) -> None:
     declared: dict[str, dict] = {}
     verified_relink: dict | None = None
     observed_pdfium_paths: set[str] = set()
+    observed_pdfium_build_tool_paths: set[str] = set()
     for entry in entries:
         relative_text = entry.get('path') if isinstance(entry, dict) else None
         digest = entry.get('sha256') if isinstance(entry, dict) else None
@@ -1002,6 +1015,19 @@ def verify_binary_inventory(input_dir: Path, trusted_policy_path: Path) -> None:
                 expected = None
             else:
                 observed_pdfium_paths.add(folded_relative)
+        elif origin_type == 'verified-pdfium-build-tool':
+            folded_relative = relative.as_posix().casefold()
+            verified_origin = pdfium_build_tool_origins.get(folded_relative)
+            expected = pdfium_build_tools_by_path.get(relative_text)
+            binary_path = input_dir.joinpath(*relative.parts)
+            if (origin != verified_origin
+                    or digest != origin.get('sha256')
+                    or not binary_path.is_file()
+                    or is_link_or_junction(binary_path)
+                    or entry.get('size') != origin.get('size')):
+                expected = None
+            else:
+                observed_pdfium_build_tool_paths.add(folded_relative)
         else:
             expected = None
         if not isinstance(expected, dict):
@@ -1064,6 +1090,10 @@ def verify_binary_inventory(input_dir: Path, trusted_policy_path: Path) -> None:
         raise MsixBuildError(
             'Windows binary inventory does not retain both verified PDFium '
             'rebuild origins.')
+    if observed_pdfium_build_tool_paths != set(pdfium_build_tool_origins):
+        raise MsixBuildError(
+            'Windows binary inventory does not retain every verified PDFium '
+            'build-tool origin.')
 
 
 def _read_source_manifest(path: Path, label: str) -> dict:

@@ -269,8 +269,10 @@ absent. The path:
 
 The reusable
 [`verify-pdfium-rebuild.yml`](../.github/workflows/verify-pdfium-rebuild.yml)
-runs those steps on the reviewed Windows image and uploads one
-`pdfium-immutable-rebuild-evidence` artifact. Its top-level layout is:
+runs those steps on the reviewed Windows image and saves the
+`pdfium-immutable-rebuild-evidence` Actions cache. When the rebuild fails
+and a GN log exists, it saves `pdfium-gn-gen-failure-log` for diagnosis.
+The complete handoff has this top-level layout.
 
 ```text
 PDFIUM-REBUILD-HANDOFF.json
@@ -291,14 +293,17 @@ pdfium-rebuild/
   ninja-build.log
 ```
 
-The Store consumer must download this artifact from a required job in the
-**same workflow run**. It verifies the handoff, prepares/verifies the separate
-corresponding-source attachment, replaces the wheel DLL, reruns the complete PE
+The Store consumer must restore the exact cache from a required job in the
+**same workflow run and attempt**. It verifies the handoff, prepares and
+verifies the corresponding-source attachment, replaces the wheel DLL, reruns the PE
 inventory, and regenerates/verifies the SPDX SBOM. A retained rebuild artifact
 that was not installed into the final bundle does not satisfy the integration
 gate.
 
-For a local audit with already downloaded materials:
+For a local audit, [retrieve and verify the joined run's draft release
+assets](STORE_RELEASE_ORCHESTRATION.md#coordinator-retrieval-and-cleanup).
+The example assumes the contents of `pdfium-immutable-rebuild-evidence.zip`
+are extracted directly under `C:\audit`.
 
 ```powershell
 python tools\rebuild_pdfium_pinned.py verify-materials `

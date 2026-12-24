@@ -265,7 +265,16 @@ EOF
   source_map_fragments=/tmp/easysort-source-map
   install -d "$source_map_fragments"
   source_index=0
-  active_jobs=0
+  worker_pids=()
+  reap_oldest_worker() {
+    local pid="${worker_pids[0]}" status=0
+    wait "$pid" || status=$?
+    worker_pids=("${worker_pids[@]:1}")
+    if [[ $status -ne 0 ]]; then
+      echo "Source download worker $pid failed with status $status." >&2
+      exit "$status"
+    fi
+  }
   while IFS="$tab" read -r source_package source_version; do
     source_index=$((source_index + 1))
     printf -v source_number "%04d" "$source_index"
@@ -287,15 +296,13 @@ EOF
         "$source_package" "$source_version" "$source_directory" \
         > "$source_map_fragments/${source_number}.tsv"
     ) &
-    active_jobs=$((active_jobs + 1))
-    if [[ $active_jobs -ge $EASYSORT_DOWNLOAD_JOBS ]]; then
-      wait -n
-      active_jobs=$((active_jobs - 1))
+    worker_pids+=("$!")
+    if [[ ${#worker_pids[@]} -ge $EASYSORT_DOWNLOAD_JOBS ]]; then
+      reap_oldest_worker
     fi
   done < "$source_specs"
-  while [[ $active_jobs -gt 0 ]]; do
-    wait -n
-    active_jobs=$((active_jobs - 1))
+  while [[ ${#worker_pids[@]} -gt 0 ]]; do
+    reap_oldest_worker
   done
   cat "$source_map_fragments"/*.tsv > "$source_map"
   chown -R "${EASYSORT_HOST_UID}:${EASYSORT_HOST_GID}" /output

@@ -13,7 +13,7 @@ from unittest import mock
 from tools import store_candidate_handoff as handoff
 
 
-REPOSITORY = 'autodesa/sort_photos_ai'
+REPOSITORY = 'autodesa/easysort'
 COMMIT = 'a' * 40
 RUN_ID = '123456789'
 RUN_ATTEMPT = '2'
@@ -77,6 +77,31 @@ class StoreCandidateHandoffTests(unittest.TestCase):
             self.assertNotIn(
                 handoff.OUTPUT_FILENAME,
                 {item['path'] for item in created['files']})
+
+    def test_create_evidence_calls_real_verify_final_evidence(self):
+        # Regression: create_evidence must pass the keyword-only
+        # profile_path and source_manifest_path the real
+        # verify_final_evidence requires.  Mocking that function (as
+        # the other tests do) let a missing-argument TypeError reach
+        # the hosted handoff step; here only verify_main_attachment
+        # is stubbed, so the real verifier runs and its RelinkError
+        # must surface as HandoffError, never as TypeError.
+        with tempfile.TemporaryDirectory() as temporary:
+            artifact = self.make_artifact(Path(temporary))
+            attachment = (artifact / handoff.SOURCE_DIRECTORY
+                          / 'ffmpeg-relink')
+            profile = handoff.ffmpeg_relink.DEFAULT_PROFILE
+            (attachment / 'ffmpeg_relink_profile.json').write_bytes(
+                profile.read_bytes())
+            with mock.patch.object(
+                    handoff.ffmpeg_relink, 'verify_main_attachment',
+                    return_value={
+                        'rebuilt_binary_sha256': REBUILT_SHA}):
+                with self.assertRaisesRegex(
+                        handoff.HandoffError,
+                        'Final FFmpeg evidence is invalid'):
+                    handoff.create_evidence(
+                        artifact, **self.arguments())
 
     def test_changed_or_added_artifact_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as temporary:

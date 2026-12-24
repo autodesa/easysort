@@ -4,14 +4,17 @@
 import hashlib
 import io
 import json
+import os
 import struct
 import tarfile
 import tempfile
 import unittest
-from unittest import mock
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 from tools import prepare_pdfium_deps_sources as deps
+from tools import prepare_pdfium_material_bundle as material_bundle
 from tools import prepare_third_party_sources as main_sources
 from tools import rebuild_pdfium_pinned as rebuild
 
@@ -158,6 +161,10 @@ def fixture_artifact(root: Path, profile_path: Path, dll: bytes) -> Path:
 
 
 class ProfileTests(unittest.TestCase):
+    def test_material_bundle_uses_the_same_rebuild_blocker_id(self):
+        self.assertEqual(
+            material_bundle.REBUILD_BLOCKER_ID, rebuild.REBUILD_BLOCKER_ID)
+
     def test_checked_in_profile_is_fail_closed_and_avoids_mutable_bootstrap(self):
         profile = rebuild.load_profile()
         config = deps.load_config(deps.DEFAULT_CONFIG)
@@ -209,6 +216,80 @@ class ExtractionTests(unittest.TestCase):
                 symlinks_as_text=True)
             self.assertFalse((destination / 'link').is_symlink())
             self.assertEqual((destination / 'link').read_text(), 'target')
+
+    def test_runtime_dirs_patch_requires_exactly_one_list_assignment(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            pdfium = Path(temporary)
+            relative = 'build/config/win/visual_studio_version.gni'
+            path = pdfium / relative
+            path.parent.mkdir(parents=True)
+            assignment = '  visual_studio_runtime_dirs = []\n'
+            for count in (0, 2):
+                with self.subTest(count=count):
+                    path.write_text(assignment * count, encoding='utf-8')
+                    with self.assertRaisesRegex(
+                            rebuild.PdfiumRebuildError, 'patch preimage'):
+                        rebuild._patch_windows_runtime_dirs(pdfium)
+
+            path.write_text(assignment, encoding='utf-8')
+            patch = rebuild._patch_windows_runtime_dirs(pdfium)
+            self.assertEqual(patch['path'], relative)
+            patched = path.read_text(encoding='utf-8')
+            self.assertNotIn(assignment, patched)
+            self.assertIn('exec_script("../../vs_toolchain.py", '
+                          '[ "get_toolchain_dir" ], "scope")', patched)
+            self.assertIn(
+                'visual_studio_runtime_dirs = _runtime_data.runtime_dirs', patched)
+
+
+class BuildWorkspaceTests(unittest.TestCase):
+    def test_relative_workspace_uses_same_args_for_gn_and_ninja(self):
+        with tempfile.TemporaryDirectory(dir='.') as temporary:
+            root = Path(os.path.relpath(temporary))
+            workspace = root / 'build/pdfium-workspace'
+            pdfium = workspace.resolve() / 'pdfium'
+            for relative in rebuild.TOOL_SOURCE_PATHS.values():
+                tool = workspace / relative
+                tool.parent.mkdir(parents=True, exist_ok=True)
+                tool.touch()
+
+            profile = rebuild.load_profile()
+            toolchain = dict(profile['external_toolchain'],
+                             visual_studio_path='C:/Program Files/VS',
+                             windows_sdk_path='C:/SDK', sdk_bin='C:/SDK/bin')
+            # Keep the host's pathlib semantics when simulating the Windows gate.
+            host = SimpleNamespace(name='nt', environ=os.environ,
+                                   devnull=os.devnull, pathsep=os.pathsep)
+            with (
+                mock.patch.object(rebuild, 'os', host),
+                mock.patch.object(rebuild, 'verify_workspace'),
+                mock.patch.object(rebuild, '_toolchain_environment',
+                                  return_value=toolchain),
+                mock.patch.object(rebuild, '_reference_info'),
+                mock.patch.object(rebuild, '_run') as run,
+                self.assertRaisesRegex(rebuild.PdfiumRebuildError,
+                                       'did not produce its DLL'),
+            ):
+                rebuild.build_workspace(
+                    deps.DEFAULT_CONFIG, rebuild.DEFAULT_PROFILE, workspace,
+                    root / 'artifact', root / 'reference.whl',
+                    rebuild.PROJECT_ROOT / profile['smoke_pdf']['relative_path'],
+                    root / 'python.exe', rebuild.DEFAULT_RUNTIME_MANIFEST)
+
+            gn, ninja = run.call_args_list
+            out = pdfium / 'out' / 'Default'
+            self.assertEqual(gn.args[0][1:], ['gen', str(out)])
+            self.assertEqual(ninja.args[0][1:], ['-v', '-C', str(out), 'pdfium'])
+            for call in (gn, ninja):
+                self.assertEqual(call.kwargs['cwd'], pdfium)
+                self.assertTrue(Path(call.args[0][0]).is_absolute())
+                env = call.kwargs['env']
+                self.assertEqual(env['PATH'].split(os.pathsep)[0],
+                                 str(workspace.resolve() / 'python-shims'))
+                self.assertEqual(env['DEPOT_TOOLS_WIN_TOOLCHAIN'], '0')
+            args = (out / 'args.gn').read_text(encoding='utf-8').splitlines()
+            self.assertIn('pdf_enable_v8 = false', args)
+            self.assertIn('visual_studio_path = "C:/Program Files/VS"', args)
 
 
 class EvidenceAndReplacementTests(unittest.TestCase):

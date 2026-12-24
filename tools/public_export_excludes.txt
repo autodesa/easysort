@@ -1,0 +1,6 @@
+# 公開リポジトリ (autodesa/easysort) に出してはいけないファイル。
+# tools/export_public.sh が、ここに書かれたパスを書き出しから取り除く。
+# 1行に1つ、リポジトリのルートからの相対パスで書く。# で始まる行はコメント。
+
+# run 51021857955 の証拠回収専用ワークフロー（社内運用の一回限り）。
+.github/workflows/recover-run7-evidence.yml

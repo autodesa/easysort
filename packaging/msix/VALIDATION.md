@@ -102,8 +102,9 @@ it does not independently recreate the historical registration.
 
 That temporary signature is not made by `tools/sign_msix.py`, is not
 timestamped, is not an official publisher signature, and is never submitted
-or published. The certificate/private key is never uploaded. The uploaded
-development evidence separately includes both MSIX hashes, the fixed reference
+or published. The certificate/private key is never uploaded. The run-scoped
+`EasySort-Store-development-installed-smoke-evidence` cache, exported to a
+draft release in the joined run, includes both MSIX hashes, the fixed reference
 Appx and the Store-authenticated runtime Windows resolved, the strict log, and
 a source-manifest resolution attachment so the technical
 VCLibs blocker can be reproduced without treating it as Store approval.

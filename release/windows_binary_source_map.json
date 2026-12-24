@@ -30,6 +30,28 @@
       "pdfium-159.0.8149.0-windows-toolchained-deps"
     ]
   },
+  "verified_pdfium_build_tools": [
+    {
+      "material_id": "auxiliary:bootstrap-cipd-client-windows-amd64",
+      "path": "Third-Party Sources/pdfium-deps/binary-materials/cipd-client-windows-amd64.exe",
+      "archive_filename": "cipd-client-windows-amd64.exe",
+      "sha256": "9c4873c55a480eced9309eb2567ad852cec72aa13eb7d348029584054075483a",
+      "size": 25724928,
+      "source_ids": [
+        "pdfium-159.0.8149.0-windows-toolchained-deps"
+      ]
+    },
+    {
+      "material_id": "gcs:win-format",
+      "path": "Third-Party Sources/pdfium-deps/binary-materials/pdfium-gcs-clang-format.exe",
+      "archive_filename": "pdfium-gcs-clang-format.exe",
+      "sha256": "ee7a1f89733de23daf8ee035f8aebafa52410c9f4dd1f05ee12a95ce517a0953",
+      "size": 3799552,
+      "source_ids": [
+        "pdfium-159.0.8149.0-windows-toolchained-deps"
+      ]
+    }
+  ],
   "application_executables": {
     "EasySort.exe": {
       "source_ids": [

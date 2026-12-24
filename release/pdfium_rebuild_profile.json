@@ -35,10 +35,10 @@
   },
   "external_toolchain": {
     "runner_image": "windows-2025-vs2026",
-    "runner_image_version": "20261103.298.1",
+    "runner_image_version": "20261213.340.1",
     "visual_studio_version": "2026",
     "windows_sdk": "10.0.28000.0",
-    "msvc_tools_version": "14.51.36231",
+    "msvc_tools_version": "14.52.37025",
     "windows_sdk_install_action": "aceebd61475568479ce68465d0849f5de9a0bfe9"
   },
   "reference_wheel": {
@@ -56,5 +56,5 @@
     "size": 592
   },
   "release_authorized": false,
-  "notes": "This profile replaces the mutable upstream bootstrap with direct extraction of hash-pinned root, Git, CIPD, and GCS material, followed by direct pinned GN/Ninja execution. Successful evidence binds a newly built DLL to these declared inputs; it does not by itself prove complete corresponding-source/license mapping or authorize a public release."
+  "notes": "This profile replaces the mutable upstream bootstrap with direct extraction of hash-pinned root, Git, CIPD, and GCS material, followed by direct pinned GN/Ninja execution. Successful evidence binds a newly built DLL to these declared inputs; it does not by itself prove complete corresponding-source/license mapping or authorize a public release. Toolchain re-pin, 2026-12-20: runner_image_version 20261213.340.1 is the windows-2025-vs2026 image GitHub currently serves (runner-images release win25-vs2026/20261213.340; Visual Studio Enterprise 2026 18.13.12503.80). That image does not install an MSVC 14.51.36231 toolset folder (the default toolset of Visual Studio 18.13 is 14.52.37025), so msvc_tools_version is re-pinned to the image's default toolset 14.52.37025. The image ships only Windows SDK 10.0.26100.0, as did the previous one; SDK 10.0.28000.0 is still provided by the pinned install action above. Previous pins: image 20261103.298.1 (Visual Studio 18.11) with MSVC 14.51.36231."
 }

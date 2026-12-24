@@ -32,6 +32,9 @@ GIT_DIR = 'git-archives'
 BINARY_DIR = 'binary-materials'
 MATERIAL_VERIFICATION = 'material-verification.json'
 ATTACHMENT_BLOCKER_ID = 'pdfium-material-bundle-not-attached'
+# Mirrors tools.rebuild_pdfium_pinned.REBUILD_BLOCKER_ID. Use a literal to
+# avoid a circular import because rebuild_pdfium_pinned imports this module.
+REBUILD_BLOCKER_ID = 'pdfium-rebuilt-binary-not-integrated'
 
 
 class PdfiumBundleError(RuntimeError):
@@ -89,6 +92,37 @@ def _attachment_blocker(main_manifest: Path, *, resolved: bool) -> dict:
             f'Main source manifest must keep exactly one {state} '
             f'{ATTACHMENT_BLOCKER_ID} blocker.')
     return matches[0]
+
+
+def _verify_bundle_manifest(config: dict, main_manifest: Path) -> None:
+    """Require the bundle's DEPS and rebuild blockers to resolve together."""
+    try:
+        main = pdfium.verify_main_parent_pin(config, main_manifest)
+    except pdfium.PdfiumDepsError as exc:
+        raise PdfiumBundleError(str(exc)) from exc
+    blockers = main.get('release_blockers')
+    if not isinstance(blockers, list):
+        raise PdfiumBundleError('Bundle manifest must list release blockers.')
+    deps_id = 'pdfium-deps-source-bundle-incomplete'
+    deps = [
+        item for item in blockers
+        if isinstance(item, dict) and item.get('id') == deps_id
+    ]
+    if len(deps) != 1 or not isinstance(deps[0].get('resolved'), bool):
+        raise PdfiumBundleError(
+            f'Bundle manifest must have exactly one {deps_id} blocker '
+            'with a boolean resolved field.')
+    deps_resolved = deps[0]['resolved']
+    rebuild = [
+        item for item in blockers
+        if isinstance(item, dict) and item.get('id') == REBUILD_BLOCKER_ID
+    ]
+    if not rebuild and not deps_resolved:
+        return
+    if len(rebuild) != 1 or rebuild[0].get('resolved') is not deps_resolved:
+        raise PdfiumBundleError(
+            f'Bundle manifest must have exactly one {REBUILD_BLOCKER_ID} '
+            f'blocker with a boolean resolved field matching {deps_id}.')
 
 
 def _exact_children(root: Path, expected: set[str], label: str) -> None:
@@ -178,6 +212,7 @@ def _verify_attachment(config_path: Path, main_source_bundle: Path,
     main_source_bundle = main_source_bundle.resolve()
     main_manifest = main_source_bundle / pdfium.OUTPUT_MANIFEST
     entry = _attachment_entry(config, main_manifest)
+    _verify_bundle_manifest(config, main_manifest)
     _attachment_blocker(main_manifest, resolved=blocker_resolved)
     attachment = (output or (main_source_bundle / entry['attachment'])).resolve()
     if attachment.parent != main_source_bundle or attachment.name != ATTACHMENT_DIR:
@@ -197,7 +232,7 @@ def _verify_attachment(config_path: Path, main_source_bundle: Path,
             'Packaged PDFium binary-material audit is missing or changed.')
     try:
         pdfium.verify_output(
-            config_path, attachment, main_manifest=main_manifest,
+            config_path, attachment, main_manifest=None,
             allow_incomplete=True)
         expected = _material_verification(
             config_path, config, attachment / GIT_DIR,

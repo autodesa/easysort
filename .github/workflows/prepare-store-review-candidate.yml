@@ -29,3 +29,209 @@ jobs:
     with:
       use_resolved_ffmpeg_evidence: true
       use_resolved_pdfium_evidence: true
+
+  # The four existing material caches use 1,756,771,798 B (~1.76 GB).
+  # Recent uncompressed ZIPs measured 909,171,746 B for PDFium,
+  # 2,310,486,210 B for the FFmpeg build and ~2.34 GB for FFmpeg smoke
+  # (~5.56 GB / 5.18 GiB together). Budget another ~108 MB for wheels
+  # and Python, ~1.80 GB for two MSIXs (local unsigned sample 900,183,688 B),
+  # ~972 MB for dist/EasySort and ~14 MB for two Appx copies plus reports.
+  # Estimated peak before cache compression is ~10.21 GB vs the 10 GB limit.
+  # Joined packages and new material entries may be larger. Compression may
+  # help, but LRU eviction can remove material or even required evidence.
+  # Never dispatch a new joined run until the previous export has finished
+  # and the cache list API confirms its easysort-run-* caches are gone.
+  export-run-evidence:
+    needs: [verified-ffmpeg-sources, verified-pdfium-rebuild, unsigned-store-review-candidate]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+
+    steps:
+      - name: Report workspace disk space before restoring evidence
+        run: df -h "$GITHUB_WORKSPACE" || true
+
+      # Only the exporter tolerates misses. Collect even a failed leg's
+      # partial output and decide completeness after uploading the draft.
+      - name: Restore FFmpeg build for export
+        id: ffmpeg_build
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-ffmpeg-relink-build
+          path: build/ffmpeg-relink-artifact
+          enableCrossOsArchive: true
+
+      - name: Restore FFmpeg smoke evidence for export
+        id: ffmpeg_evidence
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-ffmpeg-relink-evidence
+          path: build/resolved-ffmpeg-evidence
+          enableCrossOsArchive: true
+
+      - name: Restore PDFium evidence for export
+        id: pdfium
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-pdfium-immutable-rebuild-evidence
+          path: build/resolved-pdfium-evidence
+          enableCrossOsArchive: true
+
+      - name: Restore Store wheelhouse for export
+        id: wheelhouse
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-EasySort-Store-profile-Windows-x64-wheelhouse
+          path: build/protected-wheelhouse
+          enableCrossOsArchive: true
+
+      - name: Restore installed smoke evidence for export
+        id: installed_smoke
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-EasySort-Store-development-installed-smoke-evidence
+          path: build/installed-smoke-evidence
+          enableCrossOsArchive: true
+
+      - name: Restore development candidate for export
+        id: candidate
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-EasySort-Store-development-candidate-do-not-submit
+          path: build/protected-candidate
+          enableCrossOsArchive: true
+
+      - name: Restore optional PDFium GN failure log for export
+        id: gn_log
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-pdfium-gn-gen-failure-log
+          path: build/pdfium-handoff/pdfium-rebuild/gn-gen.log
+          enableCrossOsArchive: true
+
+      - name: Report workspace disk space before packaging evidence
+        run: df -h "$GITHUB_WORKSPACE" || true
+
+      - name: Package restored evidence and record missing sets
+        id: package
+        shell: bash
+        env:
+          FFMPEG_REQUIRED: ${{ needs.verified-ffmpeg-sources.result == 'success' }}
+          PDFIUM_REQUIRED: ${{ needs.verified-pdfium-rebuild.result == 'success' }}
+          INTAKE_REQUIRED: ${{ needs.unsigned-store-review-candidate.result == 'success' }}
+        run: |
+          set -euo pipefail
+          mkdir assets
+          missing_required=false
+          cat > notes.md <<EOF
+          Store review evidence for run $GITHUB_RUN_ID, attempt $GITHUB_RUN_ATTEMPT
+          Head SHA \`$GITHUB_SHA\`
+
+          | Evidence set | Status | Required | ZIP bytes |
+          | --- | --- | --- | ---: |
+          EOF
+
+          package_set() {
+            local name=$1 root=$2 hit=$3 required=$4
+            local archive="assets/$name.zip" status=missing size=0
+            if [[ $hit == true && -d $root && -n $(find "$root" -type f -print -quit) ]]; then
+              # Stream the ZIP into parts so a second full ZIP never needs
+              # disk space. Discard only this job's local copy after packing.
+              (cd "$root" && zip -0 -q -r -D -y -MM - .) |
+                split -b 1900000000 -d -a 2 - "$archive.part"
+              size=$(du -cb "$archive".part?? | tail -1 | cut -f1)
+              if [[ ! -f $archive.part01 ]]; then
+                mv "$archive.part00" "$archive"
+              fi
+              rm -rf -- "$root"
+              status=present
+            elif [[ $required == true ]]; then
+              missing_required=true
+              echo "::error::Missing required evidence: $name"
+            fi
+            echo "| $name | $status | $required | $size |" >> notes.md
+          }
+
+          package_set ffmpeg-relink-build build/ffmpeg-relink-artifact \
+            "${{ steps.ffmpeg_build.outputs.cache-hit }}" "$FFMPEG_REQUIRED"
+          package_set ffmpeg-relink-evidence build/resolved-ffmpeg-evidence \
+            "${{ steps.ffmpeg_evidence.outputs.cache-hit }}" "$FFMPEG_REQUIRED"
+          package_set pdfium-immutable-rebuild-evidence build/resolved-pdfium-evidence \
+            "${{ steps.pdfium.outputs.cache-hit }}" "$PDFIUM_REQUIRED"
+          package_set EasySort-Store-profile-Windows-x64-wheelhouse build/protected-wheelhouse \
+            "${{ steps.wheelhouse.outputs.cache-hit }}" "$INTAKE_REQUIRED"
+          package_set EasySort-Store-development-installed-smoke-evidence build/installed-smoke-evidence \
+            "${{ steps.installed_smoke.outputs.cache-hit }}" "$INTAKE_REQUIRED"
+          package_set EasySort-Store-development-candidate-do-not-submit build/protected-candidate \
+            "${{ steps.candidate.outputs.cache-hit }}" "$INTAKE_REQUIRED"
+          package_set pdfium-gn-gen-failure-log build/pdfium-handoff/pdfium-rebuild \
+            "${{ steps.gn_log.outputs.cache-hit }}" false
+
+          (
+            cd assets
+            shopt -s nullglob
+            for file in *.zip *.zip.part??; do
+              sha256sum "$file"
+            done > SHA256SUMS.txt
+          )
+          echo >> notes.md
+          echo "The coordinator verifies SHA256SUMS.txt before deleting this draft release." >> notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          echo "missing_required=$missing_required" >> "$GITHUB_OUTPUT"
+
+      - name: Upload evidence to a draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="store-evidence-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          # Listing includes drafts. A tag lookup alone can miss them.
+          matches=$(gh api --paginate "$releases?per_page=100" |
+            jq -sc --arg tag "$tag" '[.[][] | select(.tag_name == $tag)]')
+          if jq -e 'any(.[]; .draft != true)' <<< "$matches" >/dev/null; then
+            echo "::error::Refusing to replace published release $tag"
+            exit 1
+          fi
+          for id in $(jq -r '.[].id' <<< "$matches"); do
+            gh api "$releases/$id" |
+              jq -e --arg tag "$tag" '.draft == true and .tag_name == $tag' >/dev/null
+            gh api --method DELETE "$releases/$id"
+          done
+          gh release create "$tag" assets/* --repo "$GITHUB_REPOSITORY" \
+            --draft --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
+
+      - name: Remove this run's caches after upload
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          caches="repos/$GITHUB_REPOSITORY/actions/caches"
+          prefix="easysort-run-$GITHUB_RUN_ID-"
+          # Snapshot every page before deleting so pagination cannot skip IDs.
+          if ! ids=$(gh api --paginate "$caches?per_page=100" |
+            jq -r --arg prefix "$prefix" '.actions_caches[] | select(.key | startswith($prefix)) | .id'); then
+            echo "Warning: could not list caches for $prefix. Check for leftovers." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for id in $ids; do
+            if ! gh api --method DELETE "$caches/$id"; then
+              echo "Warning: cache $id for $prefix could not be deleted. Check for leftovers." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Fail after export if a successful producer lost evidence
+        if: steps.package.outputs.missing_required == 'true'
+        shell: bash
+        run: exit 1
