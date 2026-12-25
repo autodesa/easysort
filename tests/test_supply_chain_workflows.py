@@ -1072,6 +1072,7 @@ class DraftEvidenceTests(unittest.TestCase):
     caches = 'repos/example/project/actions/caches'
     endpoint = f'https://uploads.github.com/{releases}/42/assets'
     tag = 'store-evidence-run-123-2'
+    alias = 'untagged-dfe7376ba558a7c4c1b3'
     all_producers = ('FFMPEG', 'PDFIUM', 'INTAKE')
 
     def prepare(self, files, required=all_producers):
@@ -1259,6 +1260,7 @@ class DraftEvidenceTests(unittest.TestCase):
     def test_wrong_published_or_duplicate_release_stops_before_any_write(self):
         for change in ({'target_commitish': 'b' * 40}, {'target_commitish': None},
                        {'draft': False}, {'tag_name': 'store-evidence-run-123-1'},
+                       {'tag_name': self.alias},
                        {'name': 'store-evidence-run-321-2'}, {'id': None}, None):
             with self.subTest(change=change):
                 self.prepare({})
@@ -1301,7 +1303,7 @@ class DraftEvidenceTests(unittest.TestCase):
         for change in ({'RELEASE_ID': ''}, {'RELEASE_ID': '43'},
                        {'GITHUB_RUN_ID': '124'}, {'GITHUB_RUN_ATTEMPT': '3'},
                        {'GITHUB_SHA': 'b' * 40}, {'id': 43}, {'draft': False},
-                       {'target_commitish': 'b' * 40}):
+                       {'tag_name': self.alias}, {'target_commitish': 'b' * 40}):
             with self.subTest(change=change):
                 self.prepare(self.complete_evidence())
                 # Change either the job inputs or just the by-ID response,
@@ -1338,6 +1340,140 @@ class DraftEvidenceTests(unittest.TestCase):
             self.run_step('upload')
         self.assertEqual(['upload', 'upload'], self.writes)
         self.assertEqual(files, self.files)
+
+    def verify_with_tags(self, patch_tag, get_tag):
+        api = self.github
+        reads = []
+
+        def set_tag(value):
+            if value is mock.sentinel.missing:
+                self.release.pop('tag_name', None)
+            else:
+                self.release['tag_name'] = value
+
+        def tagged(command, **kwargs):
+            if 'PATCH' in command:
+                set_tag(patch_tag)
+            elif 'PATCH' in self.writes:
+                reads.append(command[-1])
+                if command[-1] == self.releases + '/42':
+                    set_tag(get_tag)
+                    self.listed[0] = self.release.copy()
+            return api(command, **kwargs)
+
+        with mock.patch.object(self, 'github', tagged):
+            self.run_step('verify')
+        return reads
+
+    def test_post_patch_allowed_tag_transitions(self):
+        for patch_tag, get_tag in ((self.tag, self.tag), (self.alias, self.tag),
+                                   (self.alias, self.alias)):
+            with self.subTest(patch_tag=patch_tag, get_tag=get_tag):
+                self.prepare(self.complete_evidence())
+                reads = self.verify_with_tags(patch_tag, get_tag)
+                self.assertEqual(['upload', 'upload', 'PATCH'], self.writes)
+                self.assertEqual([self.releases + '/42',
+                                  self.releases + '?per_page=100',
+                                  self.releases + '/42/assets?per_page=100'], reads)
+                self.assertEqual('verified=true\n', self.output.read_text())
+                self.check_cleanup(True)
+
+    def test_post_patch_invalid_tag_transitions_prevent_cleanup(self):
+        missing = mock.sentinel.missing
+        for patch_tag, get_tag in (
+                ('other', 'other'), ('other', self.tag), (self.tag, 'other'),
+                (missing, self.tag), (self.tag, missing), (missing, missing),
+                (None, self.tag), (self.tag, None), (None, None),
+                (self.alias, 'untagged-0123456789abcdef0123'),
+                (self.tag, self.alias), (self.alias[:-1], self.tag),
+                (self.alias + '0', self.tag), (self.alias[:-1] + 'g', self.tag),
+                (123, self.tag)):
+            with self.subTest(patch_tag=patch_tag, get_tag=get_tag):
+                self.prepare(self.complete_evidence())
+                with self.assertRaisesRegex(ValueError, 'identity'):
+                    self.verify_with_tags(patch_tag, get_tag)
+                self.assertEqual(['upload', 'upload', 'PATCH'], self.writes)
+                self.assertFalse(self.output.exists())
+                self.check_cleanup(False)
+
+    def test_post_patch_duplicate_name_or_tag_prevents_cleanup(self):
+        for field in ('name', 'tag_name'):
+            with self.subTest(field=field):
+                self.prepare(self.complete_evidence())
+                api = self.github
+
+                def duplicate(command, **kwargs):
+                    if 'PATCH' in command:
+                        other = dict(self.release, id=43, name='other', tag_name='other')
+                        other[field] = self.tag
+                        self.listed.append(other)
+                    return api(command, **kwargs)
+
+                with mock.patch.object(self, 'github', duplicate):
+                    with self.assertRaisesRegex(ValueError, 'Ambiguous release'):
+                        self.run_step('verify')
+                self.assertEqual(['upload', 'upload', 'PATCH'], self.writes)
+                self.assertFalse(self.output.exists())
+                self.check_cleanup(False)
+
+    def test_post_patch_api_failure_prevents_cleanup(self):
+        for path in ('/42', '?per_page=100', '/42/assets?per_page=100'):
+            with self.subTest(path=path):
+                self.prepare(self.complete_evidence())
+                api = self.github
+
+                def unavailable(command, **kwargs):
+                    if 'PATCH' in self.writes and command[-1] == self.releases + path:
+                        raise subprocess.CalledProcessError(1, command)
+                    return api(command, **kwargs)
+
+                with mock.patch.object(self, 'github', unavailable):
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        self.run_step('verify')
+                self.assertEqual(['upload', 'upload', 'PATCH'], self.writes)
+                self.assertFalse(self.output.exists())
+                self.check_cleanup(False)
+
+    def test_post_patch_wrong_release_identity_prevents_cleanup(self):
+        for source in ('PATCH', 'GET'):
+            for change in ({'id': 43}, {'id': '42'}, {'draft': False},
+                           {'target_commitish': 'b' * 40}, {'name': 'other'}):
+                with self.subTest(source=source, change=change):
+                    self.prepare(self.complete_evidence())
+                    api = self.github
+
+                    def changed_draft(command, **kwargs):
+                        response = api(command, **kwargs)
+                        if 'PATCH' in command:
+                            if source == 'PATCH':
+                                return json.dumps({**self.release, **change}).encode()
+                            # Only the subsequent by-ID read sees the change.
+                            self.release.update(change)
+                        return response
+
+                    with mock.patch.object(self, 'github', changed_draft):
+                        with self.assertRaisesRegex(ValueError, 'identity'):
+                            self.run_step('verify')
+                    self.assertEqual(['upload', 'upload', 'PATCH'], self.writes)
+                    self.check_cleanup(False)
+
+    def test_post_patch_asset_mismatch_prevents_cleanup(self):
+        for change in ({'id': 999}, {'state': 'starter'}, {'size': 1},
+                       {'digest': 'sha256:' + '0' * 64}):
+            with self.subTest(change=change):
+                self.prepare(self.complete_evidence())
+                api = self.github
+
+                def changed_asset(command, **kwargs):
+                    response = api(command, **kwargs)
+                    if 'PATCH' in command:
+                        self.assets[self.smoke + '.zip'].update(change)
+                    return response
+
+                with mock.patch.object(self, 'github', changed_asset):
+                    with self.assertRaisesRegex(SystemExit, 'Draft assets changed'):
+                        self.run_step('verify')
+                self.check_cleanup(False)
 
     def test_unverified_metadata_or_changed_inventory_prevents_cleanup(self):
         for target in ('notes.md', 'SHA256SUMS.txt', self.smoke + '.zip',

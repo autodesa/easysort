@@ -366,7 +366,7 @@ jobs:
           import re
           import subprocess
           from pathlib import Path
-          from store_draft import api, checked_draft, list_assets, releases, upload, validate
+          from store_draft import api, checked_draft, list_assets, listing, releases, sha, tag, upload
 
           env = os.environ
           required = {
@@ -462,11 +462,29 @@ jobs:
               raise SystemExit("Draft evidence verification failed")
 
           assets.update(upload(output))
-          checked_draft()
-          release_id = env["RELEASE_ID"]
-          updated = api("--method", "PATCH", f"{releases}/{release_id}", "-f", f"body={body}")
-          validate(updated, release_id)
-          if checked_draft().get("body") != body:
+          pinned = checked_draft()
+          release_path = f"{releases}/{pinned['id']}"
+          updated = api("--method", "PATCH", release_path, "-f", f"body={body}")
+          saved_draft = api(release_path)
+          for release in (updated, saved_draft):
+              if (type(release.get("id")) is not int or release["id"] != pinned["id"]
+                      or release.get("draft") is not True or release.get("name") != tag
+                      or release.get("target_commitish") != sha):
+                  raise ValueError(f"Wrong release identity for draft {tag} at {sha}")
+
+          # A draft without a Git ref may return an alias on PATCH. The by-ID
+          # read may retain that alias or resolve it to the expected tag.
+          patch_tag = updated.get("tag_name")
+          if (not isinstance(patch_tag, str)
+                  or (patch_tag != tag and not re.fullmatch(r"untagged-[0-9a-fA-F]{20}", patch_tag))
+                  or saved_draft.get("tag_name") not in (tag, patch_tag)):
+              raise ValueError(f"Wrong release identity for draft {tag}: invalid tag transition")
+
+          if any((r.get("name") == tag or r.get("tag_name") == tag)
+                 and (type(r.get("id")) is not int or r["id"] != pinned["id"])
+                 for r in listing(releases)):
+              raise ValueError(f"Ambiguous release for {tag}")
+          if saved_draft.get("body") != body:
               raise SystemExit("Draft notes were not saved")
 
           # Confirm the full inventory, including both new assets, by ID and
