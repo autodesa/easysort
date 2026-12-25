@@ -28,12 +28,16 @@ There are two dependencies in the sequence below.
 ## 1. Obtain the same-run candidate and provision Python
 
 Follow [joined run export and coordinator retrieval](STORE_RELEASE_ORCHESTRATION.md#joined-run-export)
-for `prepare-store-review-candidate.yml`. Select the successful hosted run
-for the **final public commit** in `autodesa/easysort`. Use that repository in
-the retrieval example. Verify the run ID, attempt, head SHA, draft asset list,
-sizes and complete `SHA256SUMS.txt` before reassembly. Verify both native
-handoffs and retain the coordinator checks. Reject partial sets, prefix
-matches, mixed attempts, a development-repo SHA or a relabeled candidate.
+for `prepare-store-review-candidate.yml`. The FFmpeg and PDFium exporters
+append evidence to the draft before the Windows build. The candidate
+exporter adds the remaining sets. Wait for `export-run-evidence` to finish
+and select a successful hosted run for the **final public commit** in
+`autodesa/easysort`. Use that repository in the retrieval example. Verify
+the run ID, attempt, head SHA, all six required sets in `notes.md`, draft
+asset names and sizes, per-set checksums and complete `SHA256SUMS.txt`
+before reassembly. Verify both native handoffs and retain the coordinator
+checks. Reject partial sets, prefix matches, mixed attempts, a
+development-repo SHA or a relabeled candidate.
 Transfer the verified archives through a controlled channel and repeat the
 hash checks on receipt. No GitHub credentials belong on the instance.
 

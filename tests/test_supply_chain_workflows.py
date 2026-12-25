@@ -1,11 +1,18 @@
 # SPDX-FileCopyrightText: 2026 autodesa
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import hashlib
+import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
+import textwrap
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -25,8 +32,15 @@ PDFIUM = 'verify-pdfium-rebuild.yml'
 INTAKE = 'test-store-profile-windows.yml'
 PROTECTED = 'protected-store-release.yml'
 JOINED = 'prepare-store-review-candidate.yml'
+DRAFT = 'prepare-evidence-draft'
 STORE_WORKFLOWS = (FFMPEG, PDFIUM, INTAKE, PROTECTED, JOINED)
 RUN_KEY = 'easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-'
+EXPORTERS = {
+    FFMPEG: ('verified-ffmpeg-sources', 'export-ffmpeg-evidence', 'FFMPEG'),
+    PDFIUM: ('verified-pdfium-rebuild', 'export-pdfium-evidence', 'PDFIUM'),
+    INTAKE: ('unsigned-store-review-candidate', 'export-candidate-evidence',
+             'INTAKE'),
+}
 
 
 def workflow_jobs(filename):
@@ -156,10 +170,11 @@ class WorkflowSupplyChainTests(unittest.TestCase):
                             saves.append((filename, key, path))
                         elif 'lookup-only: true' in step:
                             lookups.append((key, path))
-                        elif (filename, job) == (JOINED, 'export-run-evidence'):
+                        elif filename == JOINED:
                             self.assertNotIn('fail-on-cache-miss:', step)
+                            self.assertIn('continue-on-error: true', step)
                             step_id = step.split('id: ', 1)[1].splitlines()[0]
-                            exports.append((key, path, step_id))
+                            exports.append((job, key, path, step_id))
                         else:
                             self.assertIn('fail-on-cache-miss: true', step)
                             self.assertNotIn('continue-on-error:', step)
@@ -172,26 +187,23 @@ class WorkflowSupplyChainTests(unittest.TestCase):
             for name, (_, consumer, path) in expected.items() if consumer])
         saved_pairs = [(key, path) for _, key, path in saves]
         self.assertCountEqual(
-            [(key, path) for key, path, _ in exports], saved_pairs)
+            [(key, path) for _, key, path, _ in exports], saved_pairs)
         for lookup in lookups:
             self.assertEqual(1, saved_pairs.count(lookup), lookup)
 
-        export = workflow_jobs(JOINED)['export-run-evidence']
-        commands = ' '.join(export.replace('\\\n', ' ').split())
-        required_flags = {
-            FFMPEG: '"$FFMPEG_REQUIRED"',
-            PDFIUM: '"$PDFIUM_REQUIRED"',
-            INTAKE: '"$INTAKE_REQUIRED"',
-        }
-        for key, path, step_id in exports:
+        jobs = workflow_jobs(JOINED)
+        for job, key, path, step_id in exports:
             name = key.removeprefix(RUN_KEY)
-            required = required_flags[expected[name][0]]
+            _, exporter, flag = EXPORTERS[expected[name][0]]
+            self.assertEqual(exporter, job)
+            required = f'env["{flag}_REQUIRED"]'
             if path == log:
                 path = path.rsplit('/', 1)[0]
-                required = 'false'
+                required = '"false"'
             hit = '${{ steps.' + step_id + '.outputs.cache-hit }}'
-            self.assertIn(
-                f'package_set {name} {path} "{hit}" {required}', commands)
+            self.assertIn(f'            {name} {path} {hit}',
+                          jobs[job].splitlines())
+            self.assertIn(f'"{name}": {required},', jobs['export-run-evidence'])
 
     def assert_exact_cache_gate(self, restore, gate):
         self.assertIn('uses: actions/cache/restore@', restore)
@@ -259,7 +271,8 @@ class WorkflowSupplyChainTests(unittest.TestCase):
         self.assertNotRegex(doc, r'store-candidate-\$run_id(?![-\w])')
         self.assertNotRegex(doc, r'store-candidate-<run_id>(?![-\w])')
 
-    def test_only_joined_export_has_write_permissions(self):
+    def test_only_joined_exports_have_write_permissions(self):
+        exporters = {DRAFT, *(job for _, job, _ in EXPORTERS.values())}
         for filename in STORE_WORKFLOWS:
             text = (WORKFLOW_ROOT / filename).read_text(encoding='utf-8')
             with self.subTest(filename=filename):
@@ -267,48 +280,100 @@ class WorkflowSupplyChainTests(unittest.TestCase):
                     ['  contents: read\n'],
                     re.findall(r'(?m)^permissions:\n((?:  .+\n)+)', text))
                 for job, body in workflow_jobs(filename).items():
-                    if (filename, job) == (JOINED, 'export-run-evidence'):
+                    final = (filename, job) == (JOINED, 'export-run-evidence')
+                    if filename == JOINED and not final:
+                        self.assertNotIn('actions/caches', body)
+                        self.assertNotIn('gh cache delete', body)
+                        self.assertNotIn('DELETE', body)
+                    if final or (filename == JOINED and job in exporters):
+                        self.assertNotIn('actions/checkout', body)
+                        expected = '      contents: write\n'
+                        if final:
+                            expected += '      actions: write\n'
                         self.assertEqual(
-                            ['      contents: write\n      actions: write\n'],
+                            [expected],
                             re.findall(
                                 r'(?m)^    permissions:\n((?:      .+\n)+)', body))
                     else:
                         self.assertNotIn('permissions:', body)
                         self.assertNotRegex(body, r'(contents|actions): write')
 
-    def test_joined_export_collects_partial_evidence_before_failing(self):
+    def test_joined_exports_run_after_their_own_producers_even_on_failure(self):
         jobs = workflow_jobs(JOINED)
-        export = jobs.pop('export-run-evidence')
-        self.assertCountEqual(jobs, (
-            'verified-ffmpeg-sources', 'verified-pdfium-rebuild',
-            'unsigned-store-review-candidate'))
-        self.assertIn('needs: [' + ', '.join(jobs) + ']', export)
-        self.assertRegex(export, r'(?m)^    if: always\(\)$')
-        self.assertRegex(export, r'(?m)^    runs-on: ubuntu-latest$')
-        self.assertNotIn('environment:', export)
-        for producer, job in (
-                ('FFMPEG', 'verified-ffmpeg-sources'),
-                ('PDFIUM', 'verified-pdfium-rebuild'),
-                ('INTAKE', 'unsigned-store-review-candidate')):
-            self.assertIn(
-                producer + "_REQUIRED: ${{ needs." + job + ".result == 'success' }}",
-                export)
+        final = jobs.pop('export-run-evidence')
+        self.assertCountEqual(jobs.keys() - {DRAFT}, [
+            name for producer, job, _ in EXPORTERS.values()
+            for name in (producer, job)])
+        self.assertIn('release_id: ${{ steps.draft.outputs.release_id }}',
+                      jobs[DRAFT])
+        needs = final.split('    needs:\n', 1)[1].split('    if:', 1)[0]
+        self.assertCountEqual(jobs, re.findall(r'(?m)^      - ([\w-]+)$', needs))
+        for producer, job, flag in EXPORTERS.values():
+            with self.subTest(exporter=job):
+                self.assertEqual([f'[{producer}, {DRAFT}]'], re.findall(
+                    r'(?m)^    needs: (.+)$', jobs[job]))
+                self.assertIn(f"needs.{job}.result == 'success'", final)
+                self.assertIn(
+                    flag + "_REQUIRED: ${{ needs." + producer +
+                    ".result == 'success' }}", final)
+                self.assertIn('SETS: |-', jobs[job])
+                if job != 'export-ffmpeg-evidence':
+                    self.assertIn('run: *package-sets', jobs[job])
+                    self.assertIn('      - *draft-api\n      - *upload', jobs[job])
+        for body in [final, *(jobs[j] for _, j, _ in EXPORTERS.values())]:
+            self.assertRegex(body, r'(?m)^    if: always\(\)$')
+            self.assertRegex(body, r'(?m)^    runs-on: ubuntu-latest$')
+            self.assertNotIn('environment:', body)
+
+    def test_joined_exports_share_streaming_zip_and_per_set_checksums(self):
+        exporter = workflow_jobs(JOINED)['export-ffmpeg-evidence']
         for required in (
-                'split -b 1900000000', 'sha256sum "$file"', 'SHA256SUMS.txt',
+                'run: &package-sets |', 'while read -r name root hit',
+                'package_set "$name" "$root" "$hit"', 'done <<< "$SETS"',
+                '[[ $hit == true && -d $root && -n $(find "$root" -type f',
+                'zip -0 -q -r -D -y -MM - .',
+                'split -b 1900000000 -d -a 2 - "$archive.part"',
+                'if [[ ! -f $archive.part01 ]]',
+                'mv "$archive.part00" "$archive"',
+                'cd assets && sha256sum "$name".zip* > "$name.sha256"'):
+            self.assertIn(required, exporter)
+
+    def test_joined_exports_append_only_to_a_single_draft(self):
+        jobs = workflow_jobs(JOINED)
+        first = jobs['export-ffmpeg-evidence']
+        self.assertIn('concurrency: &native-exports', first)
+        self.assertIn('group: store-evidence-run-${{ github.run_id }}-'
+                      '${{ github.run_attempt }}', first)
+        self.assertIn('cancel-in-progress: false', first)
+        self.assertIn('concurrency: *native-exports',
+                      jobs['export-pdfium-evidence'])
+        self.assertIn('      - *draft-api\n      - &upload', first)
+        for body in (first, jobs['export-run-evidence']):
+            self.assertIn('GH_TOKEN: ${{ github.token }}', body)
+            self.assertIn('PYTHONPATH: ${{ runner.temp }}', body)
+            self.assertIn(
+                'RELEASE_ID: ${{ needs.prepare-evidence-draft.outputs.release_id }}',
+                body)
+        joined = ''.join(jobs.values())
+        for forbidden in ('--clobber', 'gh release delete', 'gh release edit',
+                          'gh release upload', 'gh release create'):
+            self.assertNotIn(forbidden, joined)
+        self.assertEqual(1, joined.count('DELETE'))
+        self.assertEqual(1, joined.count('api("--method", "POST", releases'))
+
+    def test_final_export_requires_positive_verification_before_cleanup(self):
+        final = workflow_jobs(JOINED)['export-run-evidence']
+        self.assertNotIn('uses: actions/cache', final)
+        self.assertNotIn('package_set', final)
+        self.assertLess(final.index('      - *draft-api'), final.index('id: verify'))
+        for required in (
+                'Accept: application/octet-stream', 'SHA256SUMS.txt', 'notes.md',
                 'GITHUB_STEP_SUMMARY', 'GITHUB_SHA', 'GH_TOKEN: ${{ github.token }}',
-                'store-evidence-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT',
-                '.draft == true and .tag_name == $tag', '--draft',
-                '--notes-file notes.md', 'prefix="easysort-run-$GITHUB_RUN_ID-"',
-                'gh api --paginate', 'startswith($prefix)'):
-            self.assertIn(required, export)
-        self.assertLess(export.index('.draft == true'),
-                        export.index('gh api --method DELETE "$releases/$id"'))
-        upload = export.index('gh release create')
-        cleanup = export.index('if ! gh api --method DELETE "$caches/$id"')
-        self.assertLess(upload, cleanup)
-        self.assertLess(cleanup, export.index(
-            "if: steps.package.outputs.missing_required == 'true'"))
-        self.assertTrue(export.rstrip().endswith('run: exit 1'))
+                "needs.prepare-evidence-draft.result == 'success'",
+                "if: success() && !cancelled() && steps.verify.outputs.verified == 'true'",
+                'VERIFIED: ${{ steps.verify.outputs.verified }}'):
+            self.assertIn(required, final)
+        self.assertNotIn('continue-on-error:', final)
 
     def test_checkout_never_persists_credentials(self):
         checkout_pattern = re.compile(
@@ -538,8 +603,9 @@ class WorkflowSupplyChainTests(unittest.TestCase):
         self.assertIn('workflow_dispatch:', caller)
         self.assertNotIn('pull_request:', caller)
         self.assertIn(
-            'needs: [verified-ffmpeg-sources, verified-pdfium-rebuild]',
-            caller)
+            'needs: [verified-ffmpeg-sources, verified-pdfium-rebuild, '
+            'export-ffmpeg-evidence, export-pdfium-evidence]',
+            workflow_jobs(JOINED)['unsigned-store-review-candidate'])
         self.assertIn(
             'use_resolved_ffmpeg_evidence: true', caller)
         self.assertIn('workflow_call:', consumer)
@@ -974,6 +1040,378 @@ class WorkflowSupplyChainTests(unittest.TestCase):
         self.assertIn('schema_version = 3', workflow)
         self.assertIn('$state.framework_added', workflow)
         self.assertIn('$stateFrameworkAdded', cleanup)
+
+
+class DraftEvidenceTests(unittest.TestCase):
+    build = 'ffmpeg-relink-build'
+    smoke = 'ffmpeg-relink-evidence'
+    pdfium = 'pdfium-immutable-rebuild-evidence'
+    gn_log = 'pdfium-gn-gen-failure-log'
+
+    @staticmethod
+    def checksum(filename, content):
+        return f'{hashlib.sha256(content).hexdigest()}  {filename}\n'.encode()
+
+    def evidence(self, name, *suffixes):
+        files = {name + '.zip' + suffix: b'archive' + suffix.encode()
+                 for suffix in suffixes or ('',)}
+        files[name + '.sha256'] = b''.join(
+            self.checksum(key, value) for key, value in files.items())
+        return files
+
+    def complete_evidence(self):
+        files = self.evidence(self.build, '.part00', '.part01')
+        for name in (self.smoke, self.pdfium,
+                     'EasySort-Store-profile-Windows-x64-wheelhouse',
+                     'EasySort-Store-development-installed-smoke-evidence',
+                     'EasySort-Store-development-candidate-do-not-submit'):
+            files.update(self.evidence(name))
+        return files
+
+    releases = 'repos/example/project/releases'
+    caches = 'repos/example/project/actions/caches'
+    endpoint = f'https://uploads.github.com/{releases}/42/assets'
+    tag = 'store-evidence-run-123-2'
+    all_producers = ('FFMPEG', 'PDFIUM', 'INTAKE')
+
+    def prepare(self, files, required=all_producers):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.output = self.root / 'output'
+        self.env = {
+            'GITHUB_WORKSPACE': directory.name, 'GITHUB_RUN_ID': '123',
+            'GITHUB_RUN_ATTEMPT': '2', 'GITHUB_SHA': 'a' * 40,
+            'GITHUB_REPOSITORY': 'example/project', 'GH_TOKEN': 'test',
+            'RELEASE_ID': '42', 'EXPORTS_SUCCEEDED': 'true',
+            'GITHUB_OUTPUT': str(self.output),
+            'GITHUB_STEP_SUMMARY': str(self.root / 'summary'),
+        }
+        for _, _, flag in EXPORTERS.values():
+            self.env[flag + '_REQUIRED'] = str(flag in required).lower()
+        self.release = {
+            'name': self.tag, 'tag_name': self.tag, 'target_commitish': 'a' * 40,
+            'id': 42, 'draft': True, 'upload_url': self.endpoint + '{?name,label}'}
+        self.listed = [self.release.copy()]
+        self.files = files.copy()
+        self.assets = {name: self.asset(name, data, i)
+                       for i, (name, data) in enumerate(files.items(), 1)}
+        self.unavailable = None
+        self.writes = []
+        self.cache_calls = []
+
+    @staticmethod
+    def asset(name, data, asset_id):
+        return {'name': name, 'id': asset_id, 'state': 'uploaded',
+                'size': 1900000000 if name.endswith('.part00') else len(data),
+                'digest': 'sha256:' + hashlib.sha256(data).hexdigest()}
+
+    def github(self, command, *, input=None):
+        # Only mock the API boundary. Paginate releases, assets and caches and
+        # keep the results of actual upload commands visible to later reads.
+        if command[0] == 'curl':
+            self.writes.append('upload')
+            path = Path(command[command.index('--upload-file') + 1])
+            self.assertEqual(self.endpoint + '?name=' + path.name, command[-1])
+            self.assertEqual('POST', command[command.index('--request') + 1])
+            self.assertEqual(b'Authorization: Bearer test\n', input)
+            self.assertNotIn(path.name, self.files)
+            self.files[path.name] = data = path.read_bytes()
+            asset = self.asset(path.name, data, len(self.assets) + 1)
+            self.assets[path.name] = asset
+            return json.dumps(asset).encode()
+
+        self.assertEqual(['gh', 'api'], command[:2])
+        if '--method' in command:
+            method, url = command[3:5]
+            if method == 'DELETE':
+                self.cache_calls.append(url)
+                return b''
+            self.writes.append(method)
+            if method == 'POST':
+                self.assertEqual(self.releases, url)
+                for arg in ('draft=true', 'name=' + self.tag,
+                            'tag_name=' + self.tag, 'target_commitish=' + 'a' * 40):
+                    self.assertIn(arg, command)
+                self.listed.append(self.release.copy())
+            else:
+                self.assertEqual('PATCH', method)
+                self.assertEqual(self.releases + '/42', url)
+                self.assertEqual('body=' + self.files['notes.md'].decode(), command[-1])
+                self.release['body'] = command[-1][5:]
+            return json.dumps(self.release).encode()
+
+        url = command[-1]
+        if '--paginate' in command:
+            self.assertIn('--slurp', command)
+            if url == self.caches + '?per_page=100':
+                self.cache_calls.append(url)
+                keys = ['easysort-run-123-1-build', 'easysort-run-123-2-build',
+                        'easysort-run-123-20-build', 'easysort-run-1234-2-build',
+                        'easysort-run-123-2-evidence', 'material-cache']
+                caches = [{'key': key, 'id': i} for i, key in enumerate(keys, 1)]
+                return json.dumps([{'actions_caches': page}
+                                   for page in (caches[:3], caches[3:])]).encode()
+            if url == self.releases + '?per_page=100':
+                records = self.listed
+            else:
+                self.assertEqual(self.releases + '/42/assets?per_page=100', url)
+                records = list(self.assets.values())
+            return json.dumps([records[:1], records[1:]]).encode()
+        if url == self.releases + '/42':
+            return json.dumps(self.release).encode()
+        self.assertIn('Accept: application/octet-stream', command)
+        self.assertTrue(url.startswith(self.releases + '/assets/'))
+        asset_id = int(url.rsplit('/', 1)[1])
+        name = next(n for n, a in self.assets.items() if a['id'] == asset_id)
+        self.assertTrue(name.endswith('.sha256'))
+        if name == f'{self.unavailable}.sha256':
+            raise subprocess.CalledProcessError(1, command)
+        return self.files[name]
+
+    def run_step(self, step):
+        jobs = workflow_jobs(JOINED)
+        final = jobs['export-run-evidence']
+        job, marker = {
+            'pin': (jobs[DRAFT], 'id: draft'),
+            'upload': (jobs['export-ffmpeg-evidence'], '- &upload'),
+            'verify': (final, 'id: verify'),
+            'cleanup': (final, '- name: Remove only this attempt'),
+        }[step]
+        script = job.split(marker, 1)[1].split('        run: |\n', 1)[1]
+        script = re.split(r'\n {0,9}\S', script, maxsplit=1)[0]
+        helper = jobs[DRAFT].split("<<'PY'\n", 1)[1].split('\n          PY\n', 1)[0]
+        module = types.ModuleType('store_draft')
+        with (mock.patch.dict(os.environ, self.env, clear=True),
+              mock.patch.dict(sys.modules, store_draft=module),
+              mock.patch.object(subprocess, 'check_output', side_effect=self.github)):
+            exec(compile(textwrap.dedent(helper), 'store_draft.py', 'exec'),
+                 module.__dict__)
+            exec(compile(textwrap.dedent(script), JOINED, 'exec'), {})
+
+    def check_cleanup(self, allowed):
+        # Exercise even the normally skipped cleanup script with the real
+        # verifier output. Missing output (including interruption) must be safe.
+        output = self.output.read_text() if self.output.exists() else ''
+        self.env['VERIFIED'] = dict(line.split('=', 1) for line in
+                                    output.splitlines()).get('verified', '')
+        if allowed:
+            self.run_step('cleanup')
+            self.assertEqual([self.caches + '?per_page=100', self.caches + '/2',
+                              self.caches + '/5'], self.cache_calls)
+        else:
+            with self.assertRaisesRegex(SystemExit, 'Refusing cleanup'):
+                self.run_step('cleanup')
+            self.assertEqual([], self.cache_calls)
+
+    def verify(self, files, required, *, failed, unavailable=None, digests=None):
+        self.prepare(files, required)
+        self.unavailable = unavailable
+        for name, digest in (digests or {}).items():
+            if digest is mock.sentinel.missing:
+                del self.assets[name]['digest']
+            else:
+                self.assets[name]['digest'] = digest
+        if failed:
+            with self.assertRaisesRegex(SystemExit, 'verification failed'):
+                self.run_step('verify')
+            self.assertEqual([], self.writes)
+        else:
+            self.run_step('verify')
+            self.assertEqual(['upload', 'upload', 'PATCH'], self.writes)
+        self.check_cleanup(not failed and required == self.all_producers)
+        notes = (self.root / 'assets/notes.md').read_bytes()
+        self.assertEqual(notes.decode(), (self.root / 'summary').read_text())
+        sums = (self.root / 'assets/SHA256SUMS.txt').read_bytes().splitlines()
+        expected = [self.checksum('notes.md', notes).strip()]
+        for key, value in files.items():
+            name = key.partition('.')[0]
+            if not failed or f'| {name} | present |' in notes.decode():
+                expected.append(self.checksum(key, value).strip())
+        self.assertCountEqual(sums, expected)
+        return notes.decode()
+
+    def test_complete_export_covers_split_and_unsplit_assets_and_metadata(self):
+        files = self.complete_evidence()
+        notes = self.verify(files, self.all_producers, failed=False)
+        self.assertIn(f'| {self.build} | present | true | 1900000014 |', notes)
+        self.assertEqual(6, notes.count(' | present | true | '))
+        self.assertIn(f'| {self.gn_log} | missing | false | 0 |', notes)
+
+    def test_all_null_api_digests_fail_all_six_sets_without_cleanup(self):
+        files = self.complete_evidence()
+        notes = self.verify(files, self.all_producers, failed=True,
+                            digests=dict.fromkeys(files))
+        self.assertEqual(6, notes.count(' | uncovered | true | '))
+        self.assertNotIn(' | present | ', notes)
+
+    def test_every_zip_part_and_sidecar_needs_its_exact_api_digest(self):
+        files = self.complete_evidence()
+        for name in (self.build + '.zip.part01', self.pdfium + '.zip',
+                     self.smoke + '.sha256'):
+            for digest in (None, mock.sentinel.missing, '', 'sha256:xyz',
+                           'sha256:' + '0' * 64):
+                with self.subTest(name=name, digest=digest):
+                    notes = self.verify(files, self.all_producers, failed=True,
+                                        digests={name: digest})
+                    self.assertEqual(1, notes.count(' | uncovered | true | '))
+
+    def test_wrong_published_or_duplicate_release_stops_before_any_write(self):
+        for change in ({'target_commitish': 'b' * 40}, {'target_commitish': None},
+                       {'draft': False}, {'tag_name': 'store-evidence-run-123-1'},
+                       {'name': 'store-evidence-run-321-2'}, {'id': None}, None):
+            with self.subTest(change=change):
+                self.prepare({})
+                if change is None:
+                    self.listed.append(dict(self.release, id=43))
+                else:
+                    self.listed[0].update(change)
+                for step in ('pin', 'upload', 'verify'):
+                    with self.assertRaises((ValueError, SystemExit)):
+                        self.run_step(step)
+                self.assertFalse(self.output.exists())
+                self.assertEqual([], self.writes)
+                self.check_cleanup(False)
+
+    def test_create_pins_returned_id_and_refuses_replacement(self):
+        for replace in (False, True):
+            with self.subTest(replace=replace):
+                self.prepare({})
+                self.listed.clear()
+                del self.env['RELEASE_ID']
+                api = self.github
+
+                def create(command):
+                    response = api(command)
+                    if replace and 'POST' in command:
+                        self.listed[0]['id'] = 43
+                    return response
+
+                with mock.patch.object(self, 'github', create):
+                    if replace:
+                        with self.assertRaisesRegex(ValueError, 'identity'):
+                            self.run_step('pin')
+                        self.assertFalse(self.output.exists())
+                    else:
+                        self.run_step('pin')
+                        self.assertEqual('release_id=42\n', self.output.read_text())
+                self.assertEqual(['POST'], self.writes)
+
+    def test_export_and_final_verifier_reject_stale_pin_or_changed_draft(self):
+        for change in ({'RELEASE_ID': ''}, {'RELEASE_ID': '43'},
+                       {'GITHUB_RUN_ID': '124'}, {'GITHUB_RUN_ATTEMPT': '3'},
+                       {'GITHUB_SHA': 'b' * 40}, {'id': 43}, {'draft': False},
+                       {'target_commitish': 'b' * 40}):
+            with self.subTest(change=change):
+                self.prepare(self.complete_evidence())
+                # Change either the job inputs or just the by-ID response,
+                # leaving the paginated listing intact.
+                if change.keys() <= self.env.keys():
+                    self.env.update(change)
+                else:
+                    self.release.update(change)
+                for step in ('upload', 'verify'):
+                    with self.assertRaisesRegex(ValueError, 'identity'):
+                        self.run_step(step)
+                self.assertEqual([], self.writes)
+                self.check_cleanup(False)
+
+    def test_export_uses_pinned_upload_url_and_rerun_never_overwrites(self):
+        self.prepare({})
+        self.run_step('pin')
+        self.assertEqual('release_id=42\n', self.output.read_text())
+        directory = self.root / 'assets'
+        directory.mkdir()
+        files = self.evidence(self.pdfium)
+        for name, data in files.items():
+            (directory / name).write_bytes(data)
+        url = self.release['upload_url']
+        self.release['upload_url'] = url.replace('/42/', '/43/')
+        with self.assertRaisesRegex(ValueError, 'upload URL'):
+            self.run_step('upload')
+        self.assertEqual([], self.writes)
+        self.release['upload_url'] = url
+        self.run_step('upload')
+        (directory / (self.pdfium + '.zip')).write_bytes(b'replacement')
+        (directory / 'another.zip').write_bytes(b'new asset')
+        with self.assertRaisesRegex(ValueError, 'overwrite'):
+            self.run_step('upload')
+        self.assertEqual(['upload', 'upload'], self.writes)
+        self.assertEqual(files, self.files)
+
+    def test_unverified_metadata_or_changed_inventory_prevents_cleanup(self):
+        for target in ('notes.md', 'SHA256SUMS.txt', self.smoke + '.zip',
+                       'body', 'interrupted'):
+            with self.subTest(target=target):
+                self.prepare(self.complete_evidence())
+                api = self.github
+
+                def after_patch(command, **kwargs):
+                    response = api(command, **kwargs)
+                    if 'PATCH' in command:
+                        if target == 'interrupted':
+                            raise subprocess.CalledProcessError(1, command)
+                        if target == 'body':
+                            self.release['body'] = ''
+                        else:
+                            self.assets[target]['digest'] = None
+                    return response
+
+                with mock.patch.object(self, 'github', after_patch):
+                    with self.assertRaises((SystemExit, subprocess.CalledProcessError)):
+                        self.run_step('verify')
+                self.assertEqual(['upload', 'upload', 'PATCH'], self.writes)
+                self.check_cleanup(False)
+
+    def test_cleanup_only_for_verified_attempt_and_successful_exporters(self):
+        for succeeded in (True, False):
+            with self.subTest(exporters_succeeded=succeeded):
+                self.prepare(self.complete_evidence())
+                self.env['EXPORTS_SUCCEEDED'] = str(succeeded).lower()
+                self.run_step('verify')
+                self.check_cleanup(succeeded)
+
+    def test_failed_producers_can_export_partial_sets_and_optional_gn_log(self):
+        files = {**self.evidence(self.build), **self.evidence(self.gn_log)}
+        notes = self.verify(files, (), failed=False)
+        self.assertIn(f'| {self.smoke} | missing | false | 0 |', notes)
+        self.assertIn(f'| {self.gn_log} | present | false | 7 |', notes)
+        notes = self.verify(files, ('FFMPEG',), failed=True)
+        self.assertIn(f'| {self.smoke} | missing | true | 0 |', notes)
+
+    def test_empty_draft_still_checks_each_successful_producer(self):
+        for flag in ('FFMPEG', 'PDFIUM', 'INTAKE'):
+            with self.subTest(flag=flag):
+                self.verify({}, (flag,), failed=True)
+        self.verify({}, (), failed=False)
+
+    def test_failed_checksum_download_still_reports_other_sets(self):
+        files = {**self.evidence(self.build), **self.evidence(self.smoke)}
+        notes = self.verify(files, ('FFMPEG',), failed=True,
+                            unavailable=self.build)
+        self.assertIn(f'| {self.build} | uncovered | true | 7 |', notes)
+        self.assertIn(f'| {self.smoke} | present | true | 7 |', notes)
+
+    def test_required_set_needs_exact_checksums_and_contiguous_parts(self):
+        name = self.pdfium
+        sidecar = name + '.sha256'
+        split = self.evidence(name, '.part00', '.part01')
+        first = split[sidecar].splitlines(keepends=True)[0]
+        for case, files in (
+                ('no checksum', {name + '.zip': b'archive'}),
+                ('no payload', {sidecar: first}),
+                ('missing part', self.evidence(name, '.part00', '.part02')),
+                ('only one part', self.evidence(name, '.part00')),
+                ('mixed archive formats', self.evidence(name, '', '.part00')),
+                ('uncovered part', {**split, sidecar: first}),
+                ('extra checksum', {**split, sidecar: split[sidecar] +
+                                    self.checksum('other.zip', b'other')}),
+                ('duplicate checksum', {**split, sidecar: first + split[sidecar]}),
+                ('invalid checksum', {**split, sidecar: b'bad\n'}),
+                ('digest mismatch', {**split, name + '.zip.part01': b'changed'})):
+            with self.subTest(case=case):
+                notes = self.verify(files, ('PDFIUM',), failed=True)
+                self.assertIn(f'| {name} | uncovered | true |', notes)
 
 
 if __name__ == '__main__':

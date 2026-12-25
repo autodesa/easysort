@@ -23,38 +23,151 @@ jobs:
   verified-pdfium-rebuild:
     uses: ./.github/workflows/verify-pdfium-rebuild.yml
 
-  unsigned-store-review-candidate:
-    needs: [verified-ffmpeg-sources, verified-pdfium-rebuild]
-    uses: ./.github/workflows/test-store-profile-windows.yml
-    with:
-      use_resolved_ffmpeg_evidence: true
-      use_resolved_pdfium_evidence: true
+  # Pin one draft in parallel with the producers. Exporters may never create
+  # a replacement, even if a draft disappears between jobs.
+  prepare-evidence-draft:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      # Share the same checks in every job without checking out any code.
+      - &draft-api
+        name: Prepare draft release helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/store_draft.py" <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          from urllib.parse import quote
 
-  # The four existing material caches use 1,756,771,798 B (~1.76 GB).
-  # Recent uncompressed ZIPs measured 909,171,746 B for PDFium,
-  # 2,310,486,210 B for the FFmpeg build and ~2.34 GB for FFmpeg smoke
-  # (~5.56 GB / 5.18 GiB together). Budget another ~108 MB for wheels
-  # and Python, ~1.80 GB for two MSIXs (local unsigned sample 900,183,688 B),
-  # ~972 MB for dist/EasySort and ~14 MB for two Appx copies plus reports.
-  # Estimated peak before cache compression is ~10.21 GB vs the 10 GB limit.
-  # Joined packages and new material entries may be larger. Compression may
-  # help, but LRU eviction can remove material or even required evidence.
+          env = os.environ
+          tag = f"store-evidence-run-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}"
+          sha = env["GITHUB_SHA"]
+          releases = f"repos/{env['GITHUB_REPOSITORY']}/releases"
+
+          def api(*args):
+              return json.loads(subprocess.check_output(["gh", "api", *args]))
+
+          def listing(path):
+              pages = api("--paginate", "--slurp", path + "?per_page=100")
+              if not pages or not all(isinstance(page, list) for page in pages):
+                  raise ValueError(f"Invalid listing for {path}")
+              return [item for page in pages for item in page]
+
+          def validate(release, expected_id=None):
+              if (release.get("draft") is not True or release.get("tag_name") != tag
+                      or release.get("name") != tag or release.get("target_commitish") != sha
+                      or type(release.get("id")) is not int or release["id"] <= 0
+                      or (expected_id is not None and str(release["id"]) != expected_id)):
+                  raise ValueError(f"Wrong release identity for draft {tag} at {sha}")
+              return release
+
+          def find_release():
+              # List all pages, including drafts and published releases.
+              matches = [r for r in listing(releases) if r.get("tag_name") == tag or r.get("name") == tag]
+              if len(matches) > 1:
+                  raise ValueError(f"Ambiguous release for {tag}")
+              return matches[0] if matches else None
+
+          def checked_draft():
+              expected_id = env["RELEASE_ID"]
+              validate(find_release() or {}, expected_id)
+              return validate(api(f"{releases}/{expected_id}"), expected_id)
+
+          def list_assets():
+              assets = {}
+              for asset in listing(f"{releases}/{env['RELEASE_ID']}/assets"):
+                  name = asset["name"]
+                  if name in assets:
+                      raise ValueError(f"Duplicate asset: {name}")
+                  assets[name] = asset
+              return assets
+
+          def upload(directory):
+              checked_draft()
+              files = sorted(directory.iterdir())
+              if {path.name for path in files}.intersection(list_assets()):
+                  raise ValueError("Refusing to overwrite existing evidence")
+              uploaded = {}
+              for path in files:
+                  with path.open("rb") as stream:
+                      digest = "sha256:" + hashlib.file_digest(stream, "sha256").hexdigest()
+                  # Stream even multi-GB parts to the pinned ID. Never resolve
+                  # a tag again for upload or forward credentials to another host.
+                  url = checked_draft()["upload_url"]
+                  endpoint = f"https://uploads.github.com/{releases}/{env['RELEASE_ID']}/assets"
+                  if url != endpoint + "{?name,label}":
+                      raise ValueError("Unexpected draft upload URL")
+                  result = json.loads(subprocess.check_output([
+                      "curl", "--fail", "--silent", "--show-error", "--request", "POST",
+                      "--header", "@-", "--header", "Content-Type: application/octet-stream",
+                      "--upload-file", str(path), endpoint + "?name=" + quote(path.name)],
+                      input=f"Authorization: Bearer {env['GH_TOKEN']}\n".encode()))
+                  if (type(result.get("id")) is not int or result["id"] <= 0
+                          or result.get("name") != path.name or result.get("state") != "uploaded"
+                          or result.get("size") != path.stat().st_size or result.get("digest") != digest):
+                      raise ValueError(f"Unverified upload: {path.name}")
+                  uploaded[path.name] = result
+              return uploaded
+          PY
+
+      - name: Find or create this attempt's draft release
+        id: draft
+        shell: python3 {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ runner.temp }}
+        run: |
+          import os
+          import time
+          from store_draft import api, find_release, releases, sha, tag, validate
+
+          release = find_release()
+          if release is None:
+              release = api("--method", "POST", releases, "-f", f"tag_name={tag}",
+                            "-f", f"name={tag}", "-f", f"target_commitish={sha}", "-F", "draft=true")
+              # Allow propagation, but never adopt a different ID after creation.
+              validate(release)
+              for delay in (0, 1, 2, 4):
+                  time.sleep(delay)
+                  listed = find_release()
+                  if listed is not None:
+                      break
+              validate(listed or {}, str(release["id"]))
+          else:
+              validate(release)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"release_id={release['id']}", file=output)
+
+  # The 10 GB Actions cache is a temporary handoff. Export each producer's
+  # evidence to the draft before the large Windows candidate can evict it.
+  # Caches remain until final verification because Windows still needs the
+  # two native handoffs. Eviction before a restore (including an exporter's
+  # own restore) is still possible, especially with competing material caches.
   # Never dispatch a new joined run until the previous export has finished
   # and the cache list API confirms its easysort-run-* caches are gone.
-  export-run-evidence:
-    needs: [verified-ffmpeg-sources, verified-pdfium-rebuild, unsigned-store-review-candidate]
+  export-ffmpeg-evidence:
+    needs: [verified-ffmpeg-sources, prepare-evidence-draft]
     if: always()
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
+    # Only the two native exporters can overlap. Serialize their writes.
+    concurrency: &native-exports
+      group: store-evidence-run-${{ github.run_id }}-${{ github.run_attempt }}
+      cancel-in-progress: false
 
     steps:
       - name: Report workspace disk space before restoring evidence
         run: df -h "$GITHUB_WORKSPACE" || true
 
-      # Only the exporter tolerates misses. Collect even a failed leg's
-      # partial output and decide completeness after uploading the draft.
+      # Only exporters tolerate misses. Preserve partial evidence from
+      # failed producers and decide completeness in the final job.
       - name: Restore FFmpeg build for export
         id: ffmpeg_build
         continue-on-error: true
@@ -73,6 +186,61 @@ jobs:
           path: build/resolved-ffmpeg-evidence
           enableCrossOsArchive: true
 
+      - name: Package restored FFmpeg evidence
+        shell: bash
+        env:
+          SETS: |-
+            ffmpeg-relink-build build/ffmpeg-relink-artifact ${{ steps.ffmpeg_build.outputs.cache-hit }}
+            ffmpeg-relink-evidence build/resolved-ffmpeg-evidence ${{ steps.ffmpeg_evidence.outputs.cache-hit }}
+        run: &package-sets |
+          set -euo pipefail
+          df -h "$GITHUB_WORKSPACE" || true
+          mkdir assets
+          package_set() {
+            local name=$1 root=$2 hit=$3
+            local archive="assets/$name.zip"
+            if [[ $hit == true && -d $root && -n $(find "$root" -type f -print -quit) ]]; then
+              # Stream the ZIP into parts so a second full ZIP never needs
+              # disk space. Discard only this job's local copy after packing.
+              (cd "$root" && zip -0 -q -r -D -y -MM - .) |
+                split -b 1900000000 -d -a 2 - "$archive.part"
+              if [[ ! -f $archive.part01 ]]; then
+                mv "$archive.part00" "$archive"
+              fi
+              rm -rf -- "$root"
+              (cd assets && sha256sum "$name".zip* > "$name.sha256")
+            fi
+          }
+
+          while read -r name root hit; do
+            package_set "$name" "$root" "$hit"
+          done <<< "$SETS"
+
+      - *draft-api
+      - &upload
+        name: Append assets to the pinned draft release
+        shell: python3 {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ runner.temp }}
+          RELEASE_ID: ${{ needs.prepare-evidence-draft.outputs.release_id }}
+        run: |
+          from pathlib import Path
+          from store_draft import env, upload
+          upload(Path(env["GITHUB_WORKSPACE"]) / "assets")
+
+  export-pdfium-evidence:
+    needs: [verified-pdfium-rebuild, prepare-evidence-draft]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: *native-exports
+
+    steps:
+      - name: Report workspace disk space before restoring evidence
+        run: df -h "$GITHUB_WORKSPACE" || true
+
       - name: Restore PDFium evidence for export
         id: pdfium
         continue-on-error: true
@@ -81,6 +249,44 @@ jobs:
           key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-pdfium-immutable-rebuild-evidence
           path: build/resolved-pdfium-evidence
           enableCrossOsArchive: true
+
+      - name: Restore optional PDFium GN failure log for export
+        id: gn_log
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-pdfium-gn-gen-failure-log
+          path: build/pdfium-handoff/pdfium-rebuild/gn-gen.log
+          enableCrossOsArchive: true
+
+      - name: Package restored PDFium evidence and optional GN failure log
+        shell: bash
+        env:
+          SETS: |-
+            pdfium-immutable-rebuild-evidence build/resolved-pdfium-evidence ${{ steps.pdfium.outputs.cache-hit }}
+            pdfium-gn-gen-failure-log build/pdfium-handoff/pdfium-rebuild ${{ steps.gn_log.outputs.cache-hit }}
+        run: *package-sets
+
+      - *draft-api
+      - *upload
+
+  unsigned-store-review-candidate:
+    needs: [verified-ffmpeg-sources, verified-pdfium-rebuild, export-ffmpeg-evidence, export-pdfium-evidence]
+    uses: ./.github/workflows/test-store-profile-windows.yml
+    with:
+      use_resolved_ffmpeg_evidence: true
+      use_resolved_pdfium_evidence: true
+
+  export-candidate-evidence:
+    needs: [unsigned-store-review-candidate, prepare-evidence-draft]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Report workspace disk space before restoring evidence
+        run: df -h "$GITHUB_WORKSPACE" || true
 
       - name: Restore Store wheelhouse for export
         id: wheelhouse
@@ -109,129 +315,207 @@ jobs:
           path: build/protected-candidate
           enableCrossOsArchive: true
 
-      - name: Restore optional PDFium GN failure log for export
-        id: gn_log
-        continue-on-error: true
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          key: easysort-run-${{ github.run_id }}-${{ github.run_attempt }}-pdfium-gn-gen-failure-log
-          path: build/pdfium-handoff/pdfium-rebuild/gn-gen.log
-          enableCrossOsArchive: true
-
-      - name: Report workspace disk space before packaging evidence
-        run: df -h "$GITHUB_WORKSPACE" || true
-
-      - name: Package restored evidence and record missing sets
-        id: package
+      - name: Package restored Windows candidate evidence
         shell: bash
         env:
+          SETS: |-
+            EasySort-Store-profile-Windows-x64-wheelhouse build/protected-wheelhouse ${{ steps.wheelhouse.outputs.cache-hit }}
+            EasySort-Store-development-installed-smoke-evidence build/installed-smoke-evidence ${{ steps.installed_smoke.outputs.cache-hit }}
+            EasySort-Store-development-candidate-do-not-submit build/protected-candidate ${{ steps.candidate.outputs.cache-hit }}
+        run: *package-sets
+
+      - *draft-api
+      - *upload
+
+  export-run-evidence:
+    needs:
+      - prepare-evidence-draft
+      - verified-ffmpeg-sources
+      - verified-pdfium-rebuild
+      - unsigned-store-review-candidate
+      - export-ffmpeg-evidence
+      - export-pdfium-evidence
+      - export-candidate-evidence
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+
+    steps:
+      - *draft-api
+
+      - name: Verify evidence, upload the checksums and notes, and confirm the complete draft
+        id: verify
+        shell: python3 {0}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONPATH: ${{ runner.temp }}
+          RELEASE_ID: ${{ needs.prepare-evidence-draft.outputs.release_id }}
+          EXPORTS_SUCCEEDED: >-
+            ${{ needs.prepare-evidence-draft.result == 'success' &&
+                needs.export-ffmpeg-evidence.result == 'success' &&
+                needs.export-pdfium-evidence.result == 'success' &&
+                needs.export-candidate-evidence.result == 'success' }}
           FFMPEG_REQUIRED: ${{ needs.verified-ffmpeg-sources.result == 'success' }}
           PDFIUM_REQUIRED: ${{ needs.verified-pdfium-rebuild.result == 'success' }}
           INTAKE_REQUIRED: ${{ needs.unsigned-store-review-candidate.result == 'success' }}
         run: |
-          set -euo pipefail
-          mkdir assets
-          missing_required=false
-          cat > notes.md <<EOF
-          Store review evidence for run $GITHUB_RUN_ID, attempt $GITHUB_RUN_ATTEMPT
-          Head SHA \`$GITHUB_SHA\`
+          import hashlib
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+          from store_draft import api, checked_draft, list_assets, releases, upload, validate
 
-          | Evidence set | Status | Required | ZIP bytes |
-          | --- | --- | --- | ---: |
-          EOF
-
-          package_set() {
-            local name=$1 root=$2 hit=$3 required=$4
-            local archive="assets/$name.zip" status=missing size=0
-            if [[ $hit == true && -d $root && -n $(find "$root" -type f -print -quit) ]]; then
-              # Stream the ZIP into parts so a second full ZIP never needs
-              # disk space. Discard only this job's local copy after packing.
-              (cd "$root" && zip -0 -q -r -D -y -MM - .) |
-                split -b 1900000000 -d -a 2 - "$archive.part"
-              size=$(du -cb "$archive".part?? | tail -1 | cut -f1)
-              if [[ ! -f $archive.part01 ]]; then
-                mv "$archive.part00" "$archive"
-              fi
-              rm -rf -- "$root"
-              status=present
-            elif [[ $required == true ]]; then
-              missing_required=true
-              echo "::error::Missing required evidence: $name"
-            fi
-            echo "| $name | $status | $required | $size |" >> notes.md
+          env = os.environ
+          required = {
+              "ffmpeg-relink-build": env["FFMPEG_REQUIRED"],
+              "ffmpeg-relink-evidence": env["FFMPEG_REQUIRED"],
+              "pdfium-immutable-rebuild-evidence": env["PDFIUM_REQUIRED"],
+              "EasySort-Store-profile-Windows-x64-wheelhouse": env["INTAKE_REQUIRED"],
+              "EasySort-Store-development-installed-smoke-evidence": env["INTAKE_REQUIRED"],
+              "EasySort-Store-development-candidate-do-not-submit": env["INTAKE_REQUIRED"],
+              "pdfium-gn-gen-failure-log": "false",
           }
+          checked_draft()
+          assets = list_assets()
+          notes = [
+              f"Store review evidence for run {env['GITHUB_RUN_ID']}, attempt {env['GITHUB_RUN_ATTEMPT']}",
+              f"Head SHA `{env['GITHUB_SHA']}`",
+              "",
+              "| Evidence set | Status | Required | ZIP bytes |",
+              "| --- | --- | --- | ---: |",
+          ]
 
-          package_set ffmpeg-relink-build build/ffmpeg-relink-artifact \
-            "${{ steps.ffmpeg_build.outputs.cache-hit }}" "$FFMPEG_REQUIRED"
-          package_set ffmpeg-relink-evidence build/resolved-ffmpeg-evidence \
-            "${{ steps.ffmpeg_evidence.outputs.cache-hit }}" "$FFMPEG_REQUIRED"
-          package_set pdfium-immutable-rebuild-evidence build/resolved-pdfium-evidence \
-            "${{ steps.pdfium.outputs.cache-hit }}" "$PDFIUM_REQUIRED"
-          package_set EasySort-Store-profile-Windows-x64-wheelhouse build/protected-wheelhouse \
-            "${{ steps.wheelhouse.outputs.cache-hit }}" "$INTAKE_REQUIRED"
-          package_set EasySort-Store-development-installed-smoke-evidence build/installed-smoke-evidence \
-            "${{ steps.installed_smoke.outputs.cache-hit }}" "$INTAKE_REQUIRED"
-          package_set EasySort-Store-development-candidate-do-not-submit build/protected-candidate \
-            "${{ steps.candidate.outputs.cache-hit }}" "$INTAKE_REQUIRED"
-          package_set pdfium-gn-gen-failure-log build/pdfium-handoff/pdfium-rebuild \
-            "${{ steps.gn_log.outputs.cache-hit }}" false
+          def verify_set(name, files):
+              # A single part is always renamed to .zip. Split archives
+              # start at part00 and have no gaps or unsplit copy.
+              archive = name + ".zip"
+              if files != [archive]:
+                  parts = [f"{archive}.part{i:02}" for i in range(len(files))]
+                  if len(files) < 2 or files != parts:
+                      raise ValueError("missing or inconsistent ZIP parts")
+              limit = 1900000000
+              if (any(assets[f]["size"] != limit for f in files[:-1])
+                      or not 0 < assets[files[-1]]["size"] <= limit):
+                  raise ValueError("invalid ZIP size")
 
-          (
-            cd assets
-            shopt -s nullglob
-            for file in *.zip *.zip.part??; do
-              sha256sum "$file"
-            done > SHA256SUMS.txt
-          )
-          echo >> notes.md
-          echo "The coordinator verifies SHA256SUMS.txt before deleting this draft release." >> notes.md
-          cat notes.md >> "$GITHUB_STEP_SUMMARY"
-          echo "missing_required=$missing_required" >> "$GITHUB_OUTPUT"
+              sidecar = name + ".sha256"
+              if sidecar not in assets:
+                  raise ValueError("missing checksum file")
+              if any(assets[f]["state"] != "uploaded" for f in [*files, sidecar]):
+                  raise ValueError("incomplete upload")
+              # Download only the small checksum files, never the ZIPs.
+              raw = subprocess.check_output([
+                  "gh", "api", "-H", "Accept: application/octet-stream",
+                  f"repos/{env['GITHUB_REPOSITORY']}/releases/assets/{assets[sidecar]['id']}"])
+              sums = {}
+              for line in raw.decode("ascii").splitlines():
+                  match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
+                  if not match or match[2] in sums:
+                      raise ValueError("invalid or duplicate checksum")
+                  sums[match[2]] = match[1]
+              if sorted(sums) != files:
+                  raise ValueError("checksums do not cover exactly the uploaded ZIP assets")
+              sums[sidecar] = hashlib.sha256(raw).hexdigest()
+              for filename, digest in sums.items():
+                  asset = assets[filename]
+                  if asset.get("digest") != "sha256:" + digest:
+                      raise ValueError(f"missing or incorrect release digest for {filename}")
+              return sums
 
-      - name: Upload evidence to a draft release
-        shell: bash
+          checksums = {}
+          failed = False
+          for name, needed in required.items():
+              files = sorted(f for f in assets if f.startswith(name + ".zip"))
+              size = sum(assets[f]["size"] for f in files)
+              status = "missing"
+              if files or name + ".sha256" in assets:
+                  try:
+                      checksums.update(verify_set(name, files))
+                      status = "present"
+                  except (ValueError, subprocess.CalledProcessError) as error:
+                      status = "uncovered"
+                      print(f"::error::{name}: {error}")
+                      failed = True
+              elif needed == "true":
+                  print(f"::error::Missing required evidence: {name}")
+                  failed = True
+              notes.append(f"| {name} | {status} | {needed} | {size} |")
+
+          if checksums.keys() != assets.keys():
+              print("::error::The draft contains assets without verified checksums")
+              failed = True
+          notes.extend(["", "The coordinator verifies SHA256SUMS.txt before deleting this draft release."])
+          output = Path(env["GITHUB_WORKSPACE"]) / "assets"
+          output.mkdir()
+          body = "\n".join(notes) + "\n"
+          (output / "notes.md").write_bytes(body.encode())
+          checksums["notes.md"] = hashlib.sha256(body.encode()).hexdigest()
+          with (output / "SHA256SUMS.txt").open("w", encoding="utf-8") as manifest:
+              for filename, digest in sorted(checksums.items()):
+                  print(f"{digest}  {filename}", file=manifest)
+          with open(env["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(body)
+          if failed:
+              raise SystemExit("Draft evidence verification failed")
+
+          assets.update(upload(output))
+          checked_draft()
+          release_id = env["RELEASE_ID"]
+          updated = api("--method", "PATCH", f"{releases}/{release_id}", "-f", f"body={body}")
+          validate(updated, release_id)
+          if checked_draft().get("body") != body:
+              raise SystemExit("Draft notes were not saved")
+
+          # Confirm the full inventory, including both new assets, by ID and
+          # digest. Download counters and other mutable metadata may change.
+          saved = list_assets()
+          if saved.keys() != assets.keys() or any(
+                  saved[name][key] != asset[key] for name, asset in assets.items()
+                  for key in ("id", "state", "size", "digest")):
+              raise SystemExit("Draft assets changed during final verification")
+
+          # Preserve recoverable caches even when a failed producer had no
+          # required outputs and its partial evidence was valid.
+          if all(env[key] == "true" for key in (
+                  "FFMPEG_REQUIRED", "PDFIUM_REQUIRED", "INTAKE_REQUIRED", "EXPORTS_SUCCEEDED")):
+              with open(env["GITHUB_OUTPUT"], "a") as result:
+                  print("verified=true", file=result)
+
+      - name: Remove only this attempt's caches after complete verification
+        if: success() && !cancelled() && steps.verify.outputs.verified == 'true'
+        shell: python3 {0}
         env:
           GH_TOKEN: ${{ github.token }}
+          VERIFIED: ${{ steps.verify.outputs.verified }}
         run: |
-          set -euo pipefail
-          tag="store-evidence-run-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          releases="repos/$GITHUB_REPOSITORY/releases"
-          # Listing includes drafts. A tag lookup alone can miss them.
-          matches=$(gh api --paginate "$releases?per_page=100" |
-            jq -sc --arg tag "$tag" '[.[][] | select(.tag_name == $tag)]')
-          if jq -e 'any(.[]; .draft != true)' <<< "$matches" >/dev/null; then
-            echo "::error::Refusing to replace published release $tag"
-            exit 1
-          fi
-          for id in $(jq -r '.[].id' <<< "$matches"); do
-            gh api "$releases/$id" |
-              jq -e --arg tag "$tag" '.draft == true and .tag_name == $tag' >/dev/null
-            gh api --method DELETE "$releases/$id"
-          done
-          gh release create "$tag" assets/* --repo "$GITHUB_REPOSITORY" \
-            --draft --target "$GITHUB_SHA" --title "$tag" --notes-file notes.md
+          import json
+          import os
+          import subprocess
 
-      - name: Remove this run's caches after upload
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          caches="repos/$GITHUB_REPOSITORY/actions/caches"
-          prefix="easysort-run-$GITHUB_RUN_ID-"
+          env = os.environ
+          if env.get("VERIFIED") != "true":
+              raise SystemExit("Refusing cleanup without complete verification")
+          caches = f"repos/{env['GITHUB_REPOSITORY']}/actions/caches"
+          prefix = f"easysort-run-{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}-"
+
+          def warn(message):
+              with open(env["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  print(f"Warning: {message} for {prefix}. Check for leftovers.", file=summary)
+
           # Snapshot every page before deleting so pagination cannot skip IDs.
-          if ! ids=$(gh api --paginate "$caches?per_page=100" |
-            jq -r --arg prefix "$prefix" '.actions_caches[] | select(.key | startswith($prefix)) | .id'); then
-            echo "Warning: could not list caches for $prefix. Check for leftovers." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          for id in $ids; do
-            if ! gh api --method DELETE "$caches/$id"; then
-              echo "Warning: cache $id for $prefix could not be deleted. Check for leftovers." >> "$GITHUB_STEP_SUMMARY"
-            fi
-          done
-
-      - name: Fail after export if a successful producer lost evidence
-        if: steps.package.outputs.missing_required == 'true'
-        shell: bash
-        run: exit 1
+          try:
+              pages = json.loads(subprocess.check_output([
+                  "gh", "api", "--paginate", "--slurp", f"{caches}?per_page=100"]))
+              ids = [c["id"] for page in pages for c in page["actions_caches"]
+                     if c["key"].startswith(prefix)]
+          except (subprocess.CalledProcessError, ValueError, KeyError) as error:
+              warn(f"Could not list caches: {error}")
+          else:
+              for cache_id in ids:
+                  try:
+                      subprocess.check_output(["gh", "api", "--method", "DELETE", f"{caches}/{cache_id}"])
+                  except subprocess.CalledProcessError:
+                      warn(f"Could not delete cache {cache_id}")

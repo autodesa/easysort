@@ -98,19 +98,50 @@ leaves both inputs false and the corresponding rebuild blockers unresolved.
 
 ## Joined run export
 
-Only `prepare-store-review-candidate.yml` runs `export-run-evidence` after
-all three producer jobs finish, including on failure. Only this job has
-`contents: write` and `actions: write`. It restores the six sets above and
-the optional `pdfium-gn-gen-failure-log`. The job summary and draft release
-notes show each set's presence or absence and size. The exporter saves
-partial evidence first, then fails if any successful producer is missing its
-normal output. A failure-only GN log is never required.
+Only `prepare-store-review-candidate.yml` exports evidence to the draft
+`store-evidence-run-<run_id>-<run_attempt>`. In parallel with the native
+producers, `prepare-evidence-draft` finds or creates the unique draft and
+records its release ID. Each exporter waits for that ID and its own producer
+to finish, even if the producer fails. The two native exporters run one at
+a time within an attempt to avoid concurrent writes.
 
-The draft tag is `store-evidence-run-<run_id>-<run_attempt>`. The exporter
-can replace a matching draft and stops if the release has been published.
-After all assets upload, it attempts to delete caches for that run ID across
-all attempts. Cleanup warnings appear in the summary. Unused entries expire
-after seven days and can be evicted earlier under the 10 GB repository limit.
+- `export-ffmpeg-evidence` restores the relink build and smoke evidence.
+- `export-pdfium-evidence` restores the immutable rebuild evidence and any
+  `pdfium-gn-gen-failure-log`.
+- The Windows candidate waits for both native producers and their exports.
+  It still requires exact hits on both native evidence caches.
+  `export-candidate-evidence` then restores the wheelhouse, installed smoke
+  evidence and unsigned candidate.
+
+Before writing, the exporters and final job require one unpublished draft
+with the recorded ID, the exact run and attempt in its name and tag, and
+`target_commitish` equal to the run's head SHA. For each available set, the
+exporters append a ZIP or numbered parts and a `<set>.sha256` file covering
+those assets.
+Uploads target that release ID and never overwrite existing assets.
+The draft can be incomplete while the run is active.
+
+After all three producers and their exports finish, `export-run-evidence`
+checks the draft's asset list against the per-set checksums, even on producer
+failure. Every successful producer's normal outputs are required. The GN log
+is always optional. The job summary reports each set's status, whether it
+was required and its ZIP byte count. Missing required sets or unverified
+assets fail the gate before the job uploads `SHA256SUMS.txt` and `notes.md`.
+Verified partial evidence from failed producers can still appear in these
+files. The final job rechecks the draft body and the full asset list,
+including API SHA-256 digests for ZIPs or parts, checksum files, notes and
+the combined manifest.
+
+Only `prepare-evidence-draft`, the three exporters and the final job have
+`contents: write`. Only the final job has `actions: write`. It attempts to
+delete caches for the current run ID and attempt only after all producers
+and exporters succeed and final verification passes. Failed or interrupted
+verification leaves the draft and remaining caches in place. Cleanup warnings
+appear in the summary.
+
+The native exports preserve evidence before the large Windows build can
+evict it. The 10 GB repository limit can still evict a cache before an
+exporter or consumer restores it. Unused entries expire after seven days.
 The cache API cannot download the archives. Standalone, pull-request and
 protected runs have no draft exporter. Their run caches may need separate
 cleanup once all consumers have finished.
@@ -126,9 +157,10 @@ authenticated `gh`, `jq`, GNU coreutils and `unzip`. Keep each attempt
 separate. Start with an unused
 `~/workspace/easysort-evidence/store-candidate-<run_id>-<attempt>/` directory.
 
-1. List the draft's assets via the API. Check the notes against the Actions
-   run, including the attempt, head SHA and expected sets. Use the release
-   list so drafts are visible to an authorized account.
+1. Wait for the final job to finish, then list the draft's assets via the
+   API. Check the notes against the Actions run, including the attempt,
+   head SHA and expected sets. Use the release list so drafts are visible
+   to an authorized account.
 
    ```bash
    set -euo pipefail
@@ -153,27 +185,38 @@ separate. Start with an unused
 
    ```bash
    while IFS=$'\t' read -r id name size; do
-     [[ $name == SHA256SUMS.txt || $name =~ ^[a-zA-Z0-9-]+\.zip(\.part[0-9]{2})?$ ]]
+     [[ $name == SHA256SUMS.txt || $name == notes.md ||
+        $name =~ ^[a-zA-Z0-9-]+\.(sha256|zip(\.part[0-9]{2})?)$ ]]
      gh api -H 'Accept: application/octet-stream' \
        "repos/$repo/releases/assets/$id" > "$root/assets/$name"
      [[ $(stat -c %s "$root/assets/$name") == "$size" ]]
    done < "$root/assets.tsv"
    ```
 
-3. Verify that the manifest covers every payload and check the hashes
-   **before** reassembly. Stop on any discrepancy and preserve the draft.
-   An empty manifest with no payloads means there is no evidence to audit.
+3. Verify that the combined manifest covers every other asset, including
+   `notes.md` and the per-set checksums. Check the hashes and compare each
+   set's checksum file with the combined manifest **before** reassembly.
+   Stop on any discrepancy and preserve the draft. A draft with only the
+   notes and combined manifest has no evidence to audit.
 
    ```bash
    (
      cd "$root/assets"
-     [[ -f SHA256SUMS.txt ]]
+     [[ -s SHA256SUMS.txt && -s notes.md ]]
      listed=$(awk '$2 != "SHA256SUMS.txt" {print $2}' ../assets.tsv | sort)
      hashed=$(awk '{print $2}' SHA256SUMS.txt | sort)
      [[ $listed == "$hashed" ]]
-     if [[ -s SHA256SUMS.txt ]]; then
-       sha256sum --check --strict SHA256SUMS.txt
-     fi
+     sha256sum --check --strict SHA256SUMS.txt
+     shopt -s nullglob
+     for payload in *.zip *.zip.part??; do
+       [[ -s ${payload%.zip*}.sha256 ]]
+     done
+     for sums in *.sha256; do
+       expected=$(awk -v zip="${sums%.sha256}.zip" \
+         '$2 == zip || index($2, zip ".part") == 1' SHA256SUMS.txt | sort)
+       actual=$(sort "$sums")
+       [[ -n $expected && $actual == "$expected" ]]
+     done
    )
    ```
 
