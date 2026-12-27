@@ -13,7 +13,7 @@ import subprocess
 import sys
 import threading
 import traceback
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -565,6 +565,480 @@ def open_text_document(path: Path) -> None:
     open_folder(path)
 
 
+# DPI-aware window geometry and responsive Tk form layout.
+Size = tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Display:
+    """Monitor work area and non-client dimensions in window pixels."""
+
+    dpi: int
+    work_width: int
+    work_height: int
+    frame_width: int = 0
+    frame_height: int = 0
+    work_left: int = 0
+    work_top: int = 0
+    native: bool = False
+
+    def pixels(self, value: int) -> int:
+        return max(1, (value * max(1, self.dpi) + 48) // 96)
+
+    @property
+    def available(self) -> Size:
+        return (
+            max(1, self.work_width - max(0, self.frame_width)),
+            max(1, self.work_height - max(0, self.frame_height)),
+        )
+
+    def bounded(self, size: Size) -> Size:
+        width, height = self.available
+        return (
+            min(max(1, size[0]), width),
+            min(max(1, size[1]), height),
+        )
+
+    @property
+    def initial(self) -> Size:
+        return self.bounded((self.pixels(900), self.pixels(720)))
+
+    @property
+    def minimum(self) -> Size:
+        return self.bounded((self.pixels(780), self.pixels(650)))
+
+    def resized(self, current: Size) -> Size:
+        """Keep the user's size within the new monitor's limits."""
+        minimum_width, minimum_height = self.minimum
+        return self.bounded((
+            max(minimum_width, current[0]),
+            max(minimum_height, current[1]),
+        ))
+
+
+def flow_columns(
+        widths: Sequence[int], available: int, gap: int = 8) -> int:
+    """Choose the widest grid whose natural column widths fit."""
+    if not widths:
+        return 0
+
+    for count in range(len(widths), 0, -1):
+        required = sum(
+            max(widths[column::count]) for column in range(count))
+        required += gap * (count - 1)
+        if required <= available:
+            return count
+    return 1
+
+
+def reveal_top(
+        current: int, viewport: int, content: int,
+        top: int, bottom: int, margin: int = 6) -> int:
+    """Return a scroll position that exposes a focused widget."""
+    viewport = max(1, viewport)
+    limit = max(0, content - viewport)
+    margin = max(0, min(margin, viewport // 4))
+
+    if bottom - top + 2 * margin > viewport:
+        target = top - margin
+    elif top < current + margin:
+        target = top - margin
+    elif bottom > current + viewport - margin:
+        target = bottom + margin - viewport
+    else:
+        target = current
+
+    return max(0, min(limit, target))
+
+
+def _windows_display(root: tk.Tk) -> Display | None:
+    """Query the mapped top-level HWND without changing DPI awareness."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [
+            ('cbSize', wintypes.DWORD),
+            ('rcMonitor', wintypes.RECT),
+            ('rcWork', wintypes.RECT),
+            ('dwFlags', wintypes.DWORD),
+        ]
+
+    user32 = ctypes.WinDLL('user32', use_last_error=True)
+
+    get_ancestor = user32.GetAncestor
+    get_ancestor.argtypes = [wintypes.HWND, wintypes.UINT]
+    get_ancestor.restype = wintypes.HWND
+
+    monitor_from_window = user32.MonitorFromWindow
+    monitor_from_window.argtypes = [wintypes.HWND, wintypes.DWORD]
+    monitor_from_window.restype = wintypes.HANDLE
+
+    get_monitor_info = user32.GetMonitorInfoW
+    get_monitor_info.argtypes = [
+        wintypes.HANDLE, ctypes.POINTER(MonitorInfo)]
+    get_monitor_info.restype = wintypes.BOOL
+
+    get_window_rect = user32.GetWindowRect
+    get_window_rect.argtypes = [
+        wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    get_window_rect.restype = wintypes.BOOL
+
+    get_client_rect = user32.GetClientRect
+    get_client_rect.argtypes = [
+        wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    get_client_rect.restype = wintypes.BOOL
+
+    child = root.winfo_id()
+    hwnd = get_ancestor(child, 2) or child  # GA_ROOT
+    monitor = monitor_from_window(hwnd, 2)  # MONITOR_DEFAULTTONEAREST
+    if not monitor:
+        return None
+
+    info = MonitorInfo()
+    info.cbSize = ctypes.sizeof(info)
+    if not get_monitor_info(monitor, ctypes.byref(info)):
+        return None
+
+    window = wintypes.RECT()
+    client = wintypes.RECT()
+    if not (
+            get_window_rect(hwnd, ctypes.byref(window))
+            and get_client_rect(hwnd, ctypes.byref(client))):
+        return None
+
+    work = info.rcWork
+    width = work.right - work.left
+    height = work.bottom - work.top
+    if width <= 0 or height <= 0:
+        return None
+
+    get_dpi = getattr(user32, 'GetDpiForWindow', None)
+    dpi = 0
+    if get_dpi is not None:
+        get_dpi.argtypes = [wintypes.HWND]
+        get_dpi.restype = wintypes.UINT
+        dpi = get_dpi(hwnd)
+    if not dpi:
+        dpi = round(root.winfo_fpixels('1i'))
+
+    return Display(
+        dpi=max(1, dpi),
+        work_width=width,
+        work_height=height,
+        frame_width=max(
+            0, window.right - window.left
+            - (client.right - client.left)),
+        frame_height=max(
+            0, window.bottom - window.top
+            - (client.bottom - client.top)),
+        work_left=work.left,
+        work_top=work.top,
+        native=True,
+    )
+
+
+def current_display(root: tk.Tk) -> Display:
+    """Use native work-area measurements when available."""
+    if os.name == 'nt':
+        try:
+            display = _windows_display(root)
+            if display is not None:
+                return display
+        except (AttributeError, OSError, TypeError, ValueError, tk.TclError):
+            pass
+
+    # Tk-only fallback for other platforms or an unavailable native API.
+    # Reserve space for window decorations and desktop panels.
+    dpi = max(1, round(root.winfo_fpixels('1i')))
+    return Display(
+        dpi=dpi,
+        work_width=root.winfo_screenwidth(),
+        work_height=root.winfo_screenheight(),
+        frame_width=round(24 * dpi / 96),
+        frame_height=round(80 * dpi / 96),
+    )
+
+
+class ScrolledForm:
+    """A width-constrained form with an expanding log and vertical fallback."""
+
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        self._display: Display | None = None
+        self._window_pending = False
+        self._layout_pending = False
+        self._reveal_pending = False
+        self._page_size = (0, 0)
+        self._layouts: list[Callable[[], None]] = []
+
+        container = ttk.Frame(root)
+        container.pack(fill='both', expand=True)
+        container.rowconfigure(0, weight=1)
+        container.columnconfigure(0, weight=1)
+
+        self.canvas = tk.Canvas(
+            container, width=1, height=1,
+            highlightthickness=0, borderwidth=0, takefocus=False)
+        self.canvas.grid(row=0, column=0, sticky='nsew')
+
+        scrollbar = ttk.Scrollbar(
+            container, orient='vertical', command=self.canvas.yview,
+            takefocus=False)
+        scrollbar.grid(row=0, column=1, sticky='ns')
+        self.canvas.configure(yscrollcommand=scrollbar.set)
+
+        self.page = ttk.Frame(self.canvas)
+        self.page.columnconfigure(0, weight=1)
+        self._window = self.canvas.create_window(
+            0, 0, anchor='nw', window=self.page)
+
+        self.body = ttk.Frame(self.page)
+        self.body.grid(
+            row=0, column=0, sticky='ew', padx=16, pady=(16, 0))
+
+        self.canvas.bind('<Configure>', self._on_viewport)
+        self.page.bind('<Configure>', self._on_page)
+        self.body.bind('<Configure>', self._on_body)
+        root.bind('<Map>', self._on_window, add='+')
+        root.bind('<Configure>', self._on_window, add='+')
+        root.bind('<FocusIn>', self._on_focus, add='+')
+        root.bind('<MouseWheel>', self._on_wheel, add='+')
+        root.bind('<<ThemeChanged>>', self._on_theme, add='+')
+
+    def _on_window(self, event: tk.Event) -> None:
+        if event.widget is not self.root or self._window_pending:
+            return
+        self._window_pending = True
+        self.root.after_idle(self._fit_window)
+
+    def _fit_window(self) -> None:
+        self._window_pending = False
+        if not self.root.winfo_ismapped() or self.root.state() != 'normal':
+            return
+
+        display = current_display(self.root)
+        previous = self._display
+        if display == previous:
+            return
+
+        self._display = display
+        current = (self.root.winfo_width(), self.root.winfo_height())
+        self.root.minsize(*display.minimum)
+
+        if previous is None:
+            width, height = display.initial
+            geometry = f'{width}x{height}'
+            if display.native:
+                x = display.work_left + (
+                    display.work_width - width - display.frame_width) // 2
+                y = display.work_top + (
+                    display.work_height - height - display.frame_height) // 2
+                # Explicit positive-edge offsets also allow negative
+                # virtual-desktop coordinates on left/upper monitors.
+                geometry += f'+{x}+{y}'
+            self.root.geometry(geometry)
+        else:
+            width, height = display.resized(current)
+            if (width, height) != current:
+                self.root.geometry(f'{width}x{height}')
+
+        self.refresh()
+
+    def _on_theme(self, event: tk.Event) -> None:
+        if event.widget is self.root:
+            self.refresh()
+
+    def _on_viewport(self, event: tk.Event) -> None:
+        self.canvas.itemconfigure(self._window, width=max(1, event.width))
+        self._size_log()
+        self.refresh()
+
+    def _on_body(self, _event: tk.Event) -> None:
+        self._size_log()
+
+    def _size_log(self) -> None:
+        # The log can grow to fill unused space. Its natural minimum is
+        # retained when the rest of the form needs vertical scrolling.
+        available = max(
+            0, self.canvas.winfo_height() - self.body.winfo_height() - 16)
+        self.page.rowconfigure(1, minsize=available)
+
+    def _on_page(self, event: tk.Event) -> None:
+        size = (event.width, event.height)
+        if size == self._page_size:
+            return
+        self._page_size = size
+        self.canvas.configure(
+            scrollregion=(0, 0, event.width, event.height))
+        self._queue_reveal()
+
+    def _contains(self, widget: object) -> bool:
+        while isinstance(widget, tk.Misc):
+            if widget is self.page:
+                return True
+            widget = widget.master
+        return False
+
+    def _on_focus(self, event: tk.Event) -> None:
+        if self._contains(event.widget):
+            self._queue_reveal()
+
+    def _queue_reveal(self) -> None:
+        if not self._reveal_pending:
+            self._reveal_pending = True
+            self.root.after_idle(self._reveal_focus)
+
+    def _reveal_focus(self) -> None:
+        self._reveal_pending = False
+        try:
+            widget = self.root.focus_get()
+        except (KeyError, tk.TclError):
+            # A native dialog or combobox popdown can own focus.
+            return
+        if not self._contains(widget):
+            return
+
+        content = self.page.winfo_height()
+        viewport = self.canvas.winfo_height()
+        if content <= viewport:
+            self.canvas.yview_moveto(0)
+            return
+
+        top = widget.winfo_rooty() - self.page.winfo_rooty()
+        bottom = top + widget.winfo_height()
+        current = round(self.canvas.canvasy(0))
+        target = reveal_top(current, viewport, content, top, bottom)
+        if target != current:
+            self.canvas.yview_moveto(target / content)
+
+    def _on_wheel(self, event: tk.Event) -> str | None:
+        widget = event.widget
+        if isinstance(widget, (tk.Text, ttk.Combobox, ttk.Scrollbar)):
+            return None
+        if widget is not self.canvas and not self._contains(widget):
+            return None
+        if not event.delta or self.page.winfo_height() <= self.canvas.winfo_height():
+            return None
+        units = max(1, abs(event.delta) // 120)
+        self.canvas.yview_scroll(
+            -units if event.delta > 0 else units, 'units')
+        return 'break'
+
+    def refresh(self) -> None:
+        """Re-measure after Tk applies language, theme, or DPI changes."""
+        if not self._layout_pending:
+            self._layout_pending = True
+            self.root.after_idle(self._refresh)
+
+    def _refresh(self) -> None:
+        self._layout_pending = False
+        for layout in self._layouts:
+            layout()
+        self._size_log()
+        self._queue_reveal()
+
+    def wrap(
+            self, label: ttk.Label, *,
+            container: tk.Widget | None = None,
+            inset: int = 6) -> None:
+        """Wrap against the allocated width, including themed padding."""
+        reference = label if container is None else container
+        last_width = 0
+
+        def layout() -> None:
+            nonlocal last_width
+            width = reference.winfo_width()
+            if width <= 1:
+                return
+            width = max(1, width - inset)
+            if width != last_width:
+                last_width = width
+                label.configure(wraplength=width)
+
+        self._layouts.append(layout)
+        reference.bind('<Configure>', lambda _event: layout(), add='+')
+
+    def flow(
+            self, parent: ttk.Frame, widgets: Sequence[tk.Widget], *,
+            expand: bool = False, right: bool = False,
+            gap: int = 8) -> None:
+        """Lay out controls using their measured, localized widths."""
+        previous = 0
+        parent.grid_anchor('e' if right else 'w')
+
+        def layout() -> None:
+            nonlocal previous
+            widths = [widget.winfo_reqwidth() for widget in widgets]
+            columns = flow_columns(widths, parent.winfo_width(), gap)
+            if columns == previous:
+                return
+
+            for column in range(max(previous, columns)):
+                parent.columnconfigure(
+                    column, weight=int(expand and column < columns))
+
+            for index, widget in enumerate(widgets):
+                row, column = divmod(index, columns)
+                widget.grid(
+                    row=row, column=column,
+                    sticky='ew' if expand else 'w',
+                    padx=(gap if column else 0, 0),
+                    pady=(5 if row else 0, 0))
+            previous = columns
+
+        self._layouts.append(layout)
+        parent.bind('<Configure>', lambda _event: layout(), add='+')
+        layout()
+
+    def fields(
+            self, parent: ttk.Frame,
+            pairs: Sequence[tuple[ttk.Label, tk.Widget]], *,
+            choices: Sequence[tk.Widget] = ()) -> None:
+        """Move labels above their controls when a shared row is too wide."""
+        previous: bool | None = None
+        last_width = 0
+
+        def layout() -> None:
+            nonlocal previous, last_width
+            width = parent.winfo_width()
+            if width > 1 and width != last_width:
+                last_width = width
+                for label, _control in pairs:
+                    label.configure(wraplength=max(1, width - 6))
+
+            label_width = max(label.winfo_reqwidth() for label, _ in pairs)
+            control_width = max(
+                control.winfo_reqwidth() for _, control in pairs)
+            if choices:
+                control_width = max(
+                    control_width,
+                    sum(widget.winfo_reqwidth() for widget in choices)
+                    + 8 * (len(choices) - 1))
+
+            stacked = label_width + 8 + control_width > width
+            if stacked == previous:
+                return
+
+            parent.columnconfigure(0, weight=int(stacked))
+            parent.columnconfigure(1, weight=int(not stacked))
+            for index, (label, control) in enumerate(pairs):
+                row = index * 2 if stacked else index
+                label.grid(
+                    row=row, column=0, sticky='w',
+                    padx=(0, 0 if stacked else 8),
+                    pady=(5, 0 if stacked else 5))
+                control.grid(
+                    row=row + int(stacked),
+                    column=0 if stacked else 1,
+                    sticky='ew', pady=(2 if stacked else 5, 5))
+            previous = stacked
+
+        self._layouts.append(layout)
+        parent.bind('<Configure>', lambda _event: layout(), add='+')
+        layout()
+
+
 class OrganizerGUI:
     """Tk application that supervises the existing command-line program."""
 
@@ -599,9 +1073,12 @@ class OrganizerGUI:
 
     def _configure_window(self) -> None:
         self.root.title(self._t('window_title'))
-        self.root.geometry('900x720')
-        self.root.minsize(780, 650)
         self._configure_fonts()
+        # Give Tk a reasonable first-map size. ScrolledForm measures the
+        # actual decorated HWND after mapping and applies the final limits.
+        display = current_display(self.root)
+        width, height = display.initial
+        self.root.geometry(f'{width}x{height}')
 
     def _configure_fonts(self) -> None:
         family = UI_FONT_FAMILIES[self.ui_language]
@@ -633,6 +1110,8 @@ class OrganizerGUI:
         if reset_status and (
                 self.process is None or self.process.poll() is not None):
             self.status_var.set(self._t('ready'))
+        if hasattr(self, '_layout'):
+            self._layout.refresh()
 
     def _on_ui_language_changed(self, _event: object | None = None) -> None:
         selected = UI_LANGUAGE_CODES.get(self.ui_language_var.get())
@@ -643,36 +1122,41 @@ class OrganizerGUI:
         self._apply_ui_language()
 
     def _build_widgets(self) -> None:
-        outer = ttk.Frame(self.root, padding=16)
-        outer.pack(fill='both', expand=True)
+        self._layout = ScrolledForm(self.root)
+        outer = self._layout.body
 
         language_row = ttk.Frame(outer)
         language_row.pack(fill='x')
-        self.ui_language_selector = ttk.Combobox(
-            language_row, textvariable=self.ui_language_var,
-            values=tuple(UI_LANGUAGE_NAMES.values()), state='readonly', width=14)
-        self.ui_language_selector.pack(side='right')
-        self.ui_language_selector.bind(
-            '<<ComboboxSelected>>', self._on_ui_language_changed)
         language_label = ttk.Label(
             language_row, text=self._t('ui_language_label'))
         self._localized(language_label, 'ui_language_label')
-        language_label.pack(side='right', padx=(0, 8))
+        self.ui_language_selector = ttk.Combobox(
+            language_row, textvariable=self.ui_language_var,
+            values=tuple(UI_LANGUAGE_NAMES.values()), state='readonly', width=14)
+        self.ui_language_selector.bind(
+            '<<ComboboxSelected>>', self._on_ui_language_changed)
+        self._layout.flow(
+            language_row, (language_label, self.ui_language_selector),
+            right=True)
+        self._layout.wrap(language_label, container=language_row)
 
         title_label = ttk.Label(
             outer, text=self._t('window_title'), style='Title.TLabel')
         self._localized(title_label, 'window_title')
-        title_label.pack(anchor='w')
-        intro_label = ttk.Label(
-            outer, text=self._t('intro'), wraplength=840)
+        title_label.pack(fill='x', anchor='w')
+        self._layout.wrap(title_label)
+
+        intro_label = ttk.Label(outer, text=self._t('intro'))
         self._localized(intro_label, 'intro')
-        intro_label.pack(anchor='w', pady=(4, 4))
+        intro_label.pack(fill='x', anchor='w', pady=(4, 4))
+        self._layout.wrap(intro_label)
         if BUILD_PROFILE == STORE_NO_HEIF_PROFILE:
             codec_notice = ttk.Label(
                 outer, text=self._t('store_no_heif_notice'),
-                style='Warning.TLabel', wraplength=840)
+                style='Warning.TLabel')
             self._localized(codec_notice, 'store_no_heif_notice')
-            codec_notice.pack(anchor='w', pady=(0, 12))
+            codec_notice.pack(fill='x', anchor='w', pady=(0, 12))
+            self._layout.wrap(codec_notice)
         else:
             intro_label.pack_configure(pady=(4, 12))
 
@@ -681,31 +1165,39 @@ class OrganizerGUI:
             style='Step.TLabelframe', padding=10)
         self._localized(folders, 'step_folders')
         folders.pack(fill='x')
-        folders.columnconfigure(1, weight=1)
+        folder_fields = ttk.Frame(folders)
+        folder_fields.pack(fill='x')
 
-        source_label = ttk.Label(folders, text=self._t('source_label'))
+        source_label = ttk.Label(
+            folder_fields, text=self._t('source_label'))
         self._localized(source_label, 'source_label')
-        source_label.grid(row=0, column=0, sticky='w', padx=(0, 8), pady=5)
-        source_entry = ttk.Entry(folders, textvariable=self.source_var)
-        source_entry.grid(row=0, column=1, sticky='ew', pady=5)
+        source_row = ttk.Frame(folder_fields)
+        source_row.columnconfigure(0, weight=1)
+        source_entry = ttk.Entry(source_row, textvariable=self.source_var)
+        source_entry.grid(row=0, column=0, sticky='ew')
         source_button = ttk.Button(
-            folders, text=self._t('browse'), command=self._choose_source)
+            source_row, text=self._t('browse'), command=self._choose_source)
         self._localized(source_button, 'browse')
-        source_button.grid(row=0, column=2, padx=(8, 0), pady=5)
+        source_button.grid(row=0, column=1, padx=(8, 0))
 
         destination_label = ttk.Label(
-            folders, text=self._t('destination_label'))
+            folder_fields, text=self._t('destination_label'))
         self._localized(destination_label, 'destination_label')
-        destination_label.grid(
-            row=1, column=0, sticky='w', padx=(0, 8), pady=5)
+        destination_row = ttk.Frame(folder_fields)
+        destination_row.columnconfigure(0, weight=1)
         destination_entry = ttk.Entry(
-            folders, textvariable=self.destination_var)
-        destination_entry.grid(row=1, column=1, sticky='ew', pady=5)
+            destination_row, textvariable=self.destination_var)
+        destination_entry.grid(row=0, column=0, sticky='ew')
         destination_button = ttk.Button(
-            folders, text=self._t('browse'), command=self._choose_destination)
+            destination_row, text=self._t('browse'),
+            command=self._choose_destination)
         self._localized(destination_button, 'browse')
-        destination_button.grid(row=1, column=2, padx=(8, 0), pady=5)
+        destination_button.grid(row=0, column=1, padx=(8, 0))
 
+        self._layout.fields(folder_fields, (
+            (source_label, source_row),
+            (destination_label, destination_row),
+        ))
         self.input_widgets.extend([
             source_entry, source_button, destination_entry, destination_button])
 
@@ -714,34 +1206,38 @@ class OrganizerGUI:
             style='Step.TLabelframe', padding=10)
         self._localized(settings, 'step_settings')
         settings.pack(fill='x', pady=(10, 0))
-        settings.columnconfigure(1, weight=1)
+        setting_fields = ttk.Frame(settings)
+        setting_fields.pack(fill='x')
 
-        model_label = ttk.Label(settings, text=self._t('model_label'))
+        model_label = ttk.Label(
+            setting_fields, text=self._t('model_label'))
         self._localized(model_label, 'model_label')
-        model_label.grid(row=0, column=0, sticky='w', padx=(0, 8), pady=5)
-        model_entry = ttk.Entry(settings, textvariable=self.model_var)
-        model_entry.grid(row=0, column=1, columnspan=3, sticky='ew', pady=5)
+        model_entry = ttk.Entry(
+            setting_fields, textvariable=self.model_var)
 
         folder_language_label = ttk.Label(
-            settings, text=self._t('folder_language_label'))
+            setting_fields, text=self._t('folder_language_label'))
         self._localized(folder_language_label, 'folder_language_label')
-        folder_language_label.grid(
-            row=1, column=0, sticky='w', padx=(0, 8), pady=5)
+        choices = ttk.Frame(setting_fields)
         english_radio = ttk.Radiobutton(
-            settings, text=self._t('folder_en'),
+            choices, text=self._t('folder_en'),
             variable=self.language_var, value='en')
         self._localized(english_radio, 'folder_en')
-        english_radio.grid(row=1, column=1, sticky='w', pady=5)
         japanese_radio = ttk.Radiobutton(
-            settings, text=self._t('folder_ja'),
+            choices, text=self._t('folder_ja'),
             variable=self.language_var, value='ja')
         self._localized(japanese_radio, 'folder_ja')
-        japanese_radio.grid(row=1, column=2, sticky='w', pady=5)
         chinese_radio = ttk.Radiobutton(
-            settings, text=self._t('folder_zh_cn'),
+            choices, text=self._t('folder_zh_cn'),
             variable=self.language_var, value='zh-CN')
         self._localized(chinese_radio, 'folder_zh_cn')
-        chinese_radio.grid(row=1, column=3, sticky='w', pady=5)
+
+        radios = (english_radio, japanese_radio, chinese_radio)
+        self._layout.flow(choices, radios)
+        self._layout.fields(setting_fields, (
+            (model_label, model_entry),
+            (folder_language_label, choices),
+        ), choices=radios)
 
         self.input_widgets.extend([
             model_entry, english_radio, japanese_radio, chinese_radio])
@@ -751,25 +1247,25 @@ class OrganizerGUI:
             style='Step.TLabelframe', padding=10)
         self._localized(actions, 'step_actions')
         actions.pack(fill='x', pady=(10, 0))
-        actions.columnconfigure(0, weight=1)
-        actions.columnconfigure(1, weight=1)
+        primary = ttk.Frame(actions)
+        primary.pack(fill='x')
 
         self.prepare_button = ttk.Button(
-            actions, text=self._t('prepare_button'), style='Primary.TButton',
+            primary, text=self._t('prepare_button'), style='Primary.TButton',
             command=lambda: self._start('prepare'))
         self._localized(self.prepare_button, 'prepare_button')
-        self.prepare_button.grid(row=0, column=0, sticky='ew', padx=(0, 5))
         self.run_button = ttk.Button(
-            actions, text=self._t('run_button'), style='Primary.TButton',
+            primary, text=self._t('run_button'), style='Primary.TButton',
             command=lambda: self._start('run'))
         self._localized(self.run_button, 'run_button')
-        self.run_button.grid(row=0, column=1, sticky='ew', padx=(5, 0))
+        self._layout.flow(
+            primary, (self.prepare_button, self.run_button),
+            expand=True, gap=10)
 
-        rerun_hint = ttk.Label(
-            actions, text=self._t('rerun_hint'), wraplength=820)
+        rerun_hint = ttk.Label(actions, text=self._t('rerun_hint'))
         self._localized(rerun_hint, 'rerun_hint')
-        rerun_hint.grid(
-            row=1, column=0, columnspan=2, sticky='w', pady=(8, 0))
+        rerun_hint.pack(fill='x', anchor='w', pady=(8, 0))
+        self._layout.wrap(rerun_hint)
 
         utility = ttk.Frame(outer)
         utility.pack(fill='x', pady=(10, 0))
@@ -777,51 +1273,57 @@ class OrganizerGUI:
             utility, text=self._t('stop_button'),
             command=self._request_stop, state='disabled')
         self._localized(self.stop_button, 'stop_button')
-        self.stop_button.pack(side='left')
         self.open_button = ttk.Button(
             utility, text=self._t('open_button'), command=self._open_destination)
         self._localized(self.open_button, 'open_button')
-        self.open_button.pack(side='left', padx=(8, 0))
         clear_button = ttk.Button(
             utility, text=self._t('clear_log'), command=self._clear_log)
         self._localized(clear_button, 'clear_log')
-        clear_button.pack(side='right')
+        self._layout.flow(
+            utility, (self.stop_button, self.open_button, clear_button))
 
         support_utility = ttk.Frame(outer)
         support_utility.pack(fill='x', pady=(6, 0))
-        open_log_button = ttk.Button(
-            support_utility, text=self._t('open_log_folder'),
-            command=self._open_log_folder)
-        self._localized(open_log_button, 'open_log_folder')
-        open_log_button.pack(side='right')
-        save_log_button = ttk.Button(
-            support_utility, text=self._t('save_log'), command=self._save_log)
-        self._localized(save_log_button, 'save_log')
-        save_log_button.pack(side='right', padx=(0, 8))
-        privacy_button = ttk.Button(
-            support_utility, text=self._t('privacy_policy'),
-            command=self._open_privacy_policy)
-        self._localized(privacy_button, 'privacy_policy')
-        privacy_button.pack(side='right', padx=(0, 8))
         licenses_button = ttk.Button(
             support_utility, text=self._t('licenses_source'),
             command=self._open_licenses_source)
         self._localized(licenses_button, 'licenses_source')
-        licenses_button.pack(side='right', padx=(0, 8))
+        privacy_button = ttk.Button(
+            support_utility, text=self._t('privacy_policy'),
+            command=self._open_privacy_policy)
+        self._localized(privacy_button, 'privacy_policy')
+        save_log_button = ttk.Button(
+            support_utility, text=self._t('save_log'), command=self._save_log)
+        self._localized(save_log_button, 'save_log')
+        open_log_button = ttk.Button(
+            support_utility, text=self._t('open_log_folder'),
+            command=self._open_log_folder)
+        self._localized(open_log_button, 'open_log_folder')
+        self._layout.flow(
+            support_utility,
+            (licenses_button, privacy_button, save_log_button, open_log_button),
+            right=True)
 
         self.progress = ttk.Progressbar(outer, mode='indeterminate')
         self.progress.pack(fill='x', pady=(10, 4))
-        ttk.Label(
-            outer, textvariable=self.status_var, style='Status.TLabel',
-            wraplength=840).pack(anchor='w', pady=(0, 6))
+        status_label = ttk.Label(
+            outer, textvariable=self.status_var, style='Status.TLabel')
+        status_label.pack(fill='x', anchor='w', pady=(0, 6))
+        self._layout.wrap(status_label)
 
-        log_frame = ttk.LabelFrame(outer, text=self._t('log_frame'))
-        self._localized(log_frame, 'log_frame')
-        log_frame.pack(fill='both', expand=True)
+        log_frame = ttk.LabelFrame(self._layout.page)
+        log_frame.grid(
+            row=1, column=0, sticky='nsew', padx=16, pady=(0, 16))
+        log_heading = ttk.Label(log_frame, text=self._t('log_frame'))
+        self._localized(log_heading, 'log_frame')
+        log_frame.configure(labelwidget=log_heading)
+        self._layout.wrap(log_heading, container=log_frame, inset=24)
+
         self.log = scrolledtext.ScrolledText(
-            log_frame, height=12, wrap='word', state='disabled',
+            log_frame, width=1, height=3, wrap='word', state='disabled',
             font=('Consolas', 9))
         self.log.pack(fill='both', expand=True, padx=6, pady=6)
+        self._layout.refresh()
 
     def _choose_source(self) -> None:
         selected = filedialog.askdirectory(

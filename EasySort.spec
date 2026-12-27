@@ -89,6 +89,7 @@ gui_exe = EXE(
     [],
     exclude_binaries=True,
     name='EasySort',
+    manifest=str(project_dir / 'EasySort.gui.manifest'),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
