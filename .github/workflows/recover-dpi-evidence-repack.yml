@@ -1,0 +1,97 @@
+# SPDX-FileCopyrightText: 2026 autodesa
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Recover missing DPI evidence transport
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Create a new unpublished recovery draft only
+        type: choice
+        options:
+          - recover-transport
+        required: true
+      expected_revision:
+        description: Exact separately approved recovery commit SHA
+        type: string
+        required: true
+      verified_draft_snapshot:
+        description: Independently verified original draft SHA256
+        type: string
+        required: true
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: easysort-dpi-repack-52114954855-1
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      APPROVED_WORKFLOW_SHA: ${{ vars.EASYSORT_DPI_RECOVERY_APPROVED_SHA }}
+      MODE: ${{ inputs.mode }}
+      TRUSTED_WORKFLOW_SHA: ${{ inputs.expected_revision }}
+      VERIFIED_DRAFT_SNAPSHOT: ${{ inputs.verified_draft_snapshot }}
+    steps:
+      - name: Require approved immutable dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == autodesa/easysort && "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == recover-transport ]]
+          [[ "$TRUSTED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ && "$GITHUB_SHA" == "$TRUSTED_WORKFLOW_SHA" && "$GITHUB_WORKFLOW_SHA" == "$TRUSTED_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$APPROVED_WORKFLOW_SHA" == "$TRUSTED_WORKFLOW_SHA" ]]
+          [[ "$VERIFIED_DRAFT_SNAPSHOT" == fa2f54eb0f80bf32b95a74b38be4af0ba41ca0cf4573783ce8be572812554620 ]]
+      - name: Check out reviewed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check original pinned run, draft and cache metadata
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/recover_dpi_repack_delivery.py before
+          available=$(df -B1 --output=avail "$GITHUB_WORKSPACE" | tail -1)
+          (( available >= 40000000000 )) || { echo "Insufficient recovery disk capacity"; exit 1; }
+      - name: Restore wheelhouse
+        id: wheel
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: easysort-run-52114954855-1-EasySort-Store-profile-Windows-x64-wheelhouse
+          path: build/protected-wheelhouse
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Restore installed-smoke evidence
+        id: smoke
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: easysort-run-52114954855-1-EasySort-Store-development-installed-smoke-evidence
+          path: build/installed-smoke-evidence
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Check exact cache hits and verify original file evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WHEEL_HIT: ${{ steps.wheel.outputs.cache-hit }}
+          SMOKE_HIT: ${{ steps.smoke.outputs.cache-hit }}
+          WHEEL_KEY: ${{ steps.wheel.outputs.cache-matched-key }}
+          SMOKE_KEY: ${{ steps.smoke.outputs.cache-matched-key }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$WHEEL_HIT" == true && "$SMOKE_HIT" == true ]]
+          [[ "$WHEEL_KEY" == easysort-run-52114954855-1-EasySort-Store-profile-Windows-x64-wheelhouse ]]
+          [[ "$SMOKE_KEY" == easysort-run-52114954855-1-EasySort-Store-development-installed-smoke-evidence ]]
+          python3 -B scripts/recover_dpi_repack_delivery.py prepare
+      - name: Transfer only verified recovery parts into a distinct draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/recover_dpi_repack_delivery.py transfer
