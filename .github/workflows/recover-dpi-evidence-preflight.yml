@@ -1,0 +1,134 @@
+# SPDX-FileCopyrightText: 2026 autodesa
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Read-only DPI evidence export preflight
+
+# Separate approval is required before dispatch. Coordinator verifies the draft
+# locally before and after; the runner never reads unpublished releases.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Read-only verification of the failed original export
+        required: true
+        type: choice
+        default: preflight
+        options:
+          - preflight
+      expected_revision:
+        description: Exact separately approved recovery commit SHA on main
+        required: true
+        type: string
+      verified_draft_snapshot:
+        description: SHA256 of coordinator's independent local draft readback
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: easysort-dpi-evidence-preflight-52114954855-1
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TRUSTED_WORKFLOW_SHA: ${{ inputs.expected_revision }}
+      VERIFIED_DRAFT_SNAPSHOT: ${{ inputs.verified_draft_snapshot }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - name: Require the independently approved recovery revision on main
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MODE" == preflight ]]
+          [[ "$GITHUB_REPOSITORY" == autodesa/easysort ]]
+          [[ "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$TRUSTED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$TRUSTED_WORKFLOW_SHA" != b6e9ce9c4b60b7ce963f92bc353608c93a42e0db ]]
+          [[ "$GITHUB_SHA" == "$TRUSTED_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_WORKFLOW_SHA" == "$TRUSTED_WORKFLOW_SHA" ]]
+          [[ "$GITHUB_WORKFLOW_REF" == "autodesa/easysort/.github/workflows/recover-dpi-evidence-preflight.yml@refs/heads/main" ]]
+          [[ "$VERIFIED_DRAFT_SNAPSHOT" =~ ^[0-9a-f]{64}$ ]]
+
+      - name: Check out only the reviewed preflight helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: scripts/recover_dpi_evidence_preflight.py
+          sparse-checkout-cone-mode: false
+
+      - name: Verify failed original run and exact cache identities
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$TRUSTED_WORKFLOW_SHA" ]]
+          [[ ! -e build && ! -L build && ! -e assets && ! -L assets ]]
+          python3 -I scripts/recover_dpi_evidence_preflight.py before
+          df -h "$GITHUB_WORKSPACE"
+
+      - name: Restore only the original Store wheelhouse
+        id: wheelhouse
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-52114954855-1-EasySort-Store-profile-Windows-x64-wheelhouse
+          path: build/protected-wheelhouse
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Fail closed if restoration may exceed disk capacity
+        shell: bash
+        run: |
+          set -euo pipefail
+          available=$(df -B1 --output=avail "$GITHUB_WORKSPACE" | tail -1)
+          [[ "$available" =~ ^[[:space:]]*[0-9]+[[:space:]]*$ ]]
+          (( available >= 24000000000 )) || { echo "Insufficient free space for smoke cache restoration"; exit 1; }
+
+      - name: Restore only the original installed smoke evidence
+        id: installed_smoke
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: easysort-run-52114954855-1-EasySort-Store-development-installed-smoke-evidence
+          path: build/installed-smoke-evidence
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+
+      - name: Confirm exact cache matches and local paths
+        shell: bash
+        env:
+          WHEEL_HIT: ${{ steps.wheelhouse.outputs.cache-hit }}
+          SMOKE_HIT: ${{ steps.installed_smoke.outputs.cache-hit }}
+          WHEEL_KEY: ${{ steps.wheelhouse.outputs.cache-matched-key }}
+          SMOKE_KEY: ${{ steps.installed_smoke.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          [[ "$WHEEL_HIT" == true && "$SMOKE_HIT" == true ]]
+          [[ "$WHEEL_KEY" == easysort-run-52114954855-1-EasySort-Store-profile-Windows-x64-wheelhouse ]]
+          [[ "$SMOKE_KEY" == easysort-run-52114954855-1-EasySort-Store-development-installed-smoke-evidence ]]
+          [[ -d build && ! -L build ]]
+          for root in build/protected-wheelhouse build/installed-smoke-evidence; do
+            [[ -d "$root" && ! -L "$root" && -n $(find "$root" -type f -print -quit) ]]
+            [[ -z $(find "$root" ! -type f ! -type d ! -type l -print -quit) ]]
+          done
+          git diff --exit-code HEAD -- scripts/recover_dpi_evidence_preflight.py
+          df -h "$GITHUB_WORKSPACE"
+
+      # Python streams the original zip -0 -q -r -D -y -MM - . command
+      # and hashes the same split -b 1900000000 -d -a 2 - boundaries;
+      # no second multi-GB archive is stored on the runner.
+      - name: Recheck original run/cache identities and report prospective six-set coverage
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git diff --exit-code HEAD -- scripts/recover_dpi_evidence_preflight.py
+          python3 -I scripts/recover_dpi_evidence_preflight.py after
