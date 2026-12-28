@@ -85,16 +85,91 @@ def verify_original(api):
 def tag(recovery):
     return f'store-evidence-recovery-{recovery.run}-{recovery.attempt}'
 
-def find_draft(api,recovery):
+_HISTORY_ID=500284289
+_HISTORY_TAG='store-evidence-recovery-52213282152-1'
+_HISTORY_SHA='3957eac8a4334a4d63b2d42a9498906ea7455f5f'
+_RECOVERY_PREFIX='store-evidence-recovery-'
+_POLL_DELAYS=(2,4,8,8,8)
+
+
+def _poll(pause):
+    yield None
+    for delay in _POLL_DELAYS:
+        pause(delay)
+        yield None
+
+
+def _direct(api,path):
+    # Only newly written objects may be temporarily absent. The ordinary
+    # preflight GET does not expose a structured HTTP status on failure.
+    reader=getattr(api,'get_optional',None)
+    if reader is not None:
+        return reader(path)
+    pre.require(isinstance(api,pre.GitHub) and api.repo==pre.REPO,'unexpected delivery API')
+    response=subprocess.run(['gh','api','--hostname','github.com','--method','GET',
+                             '--include',f'repos/{pre.REPO}/{path}'],
+                            check=False,capture_output=True,timeout=120)
+    raw=response.stdout.replace(b'\r\n',b'\n')
+    headers,separator,body=raw.partition(b'\n\n')
+    status=headers.split(b'\n',1)[0].split()
+    pre.require(separator and len(status)>=2 and status[0] in
+                (b'HTTP/1.0',b'HTTP/1.1',b'HTTP/2',b'HTTP/2.0',b'HTTP/3',b'HTTP/3.0'),
+                'missing or malformed direct GET status')
+    if response.returncode==1 and status[1]==b'404':
+        error=json.loads(body,object_pairs_hook=pre.unique_object)
+        pre.fields(error,message='Not Found')
+        return None
+    pre.require(response.returncode==0 and status[1]==b'200','direct GET failed')
+    row=json.loads(body,object_pairs_hook=pre.unique_object)
+    pre.require(isinstance(row,dict),'malformed direct GET record')
+    return row
+
+
+def _draft_record(row,recovery,release_id=None,*,empty=False):
     name=tag(recovery)
-    matches=[x for x in pre.listing(api,'releases')
-             if x.get('tag_name')==name or x.get('name')==name]
+    pre.fields(row,tag_name=name,name=name,draft=True,prerelease=True,
+               target_commitish=recovery.revision,body=BODY,published_at=None)
+    pre.require(type(row.get('id')) is int and row['id']>0 and
+                row['id'] not in (pre.RELEASE,_HISTORY_ID),'wrong draft ID')
+    if release_id is not None:
+        pre.fields(row,id=release_id)
+    if empty:
+        pre.fields(row,assets=[])
+    return row
+
+
+def _history_record(row):
+    pre.fields(row,id=_HISTORY_ID,tag_name=_HISTORY_TAG,name=_HISTORY_TAG,
+               target_commitish=_HISTORY_SHA,body=BODY,draft=True,prerelease=True,
+               published_at=None,assets=[])
+
+
+def find_draft(api,recovery,*,release_id=None,empty=False):
+    name=tag(recovery)
+    pre.require(name!=_HISTORY_TAG,'historical recovery run cannot be reused')
+    history=[]
+    matches=[]
+    for row in pre.listing(api,'releases'):
+        labels=(row.get('name'),row.get('tag_name'))
+        historical=row.get('id')==_HISTORY_ID or _HISTORY_TAG in labels
+        current=name in labels or (release_id is not None and row.get('id')==release_id)
+        reserved=any(isinstance(value,str) and value.casefold().startswith(_RECOVERY_PREFIX)
+                     for value in labels)
+        pre.require(not (historical and current),'recovery namespace collision')
+        if historical:
+            _history_record(row)
+            history.append(row)
+        elif current:
+            matches.append(_draft_record(row,recovery,release_id,empty=empty))
+        else:
+            pre.require(not reserved,'unexpected recovery namespace entry')
+    pre.require(len(history)==1,'missing or ambiguous historical recovery draft')
     pre.require(len(matches)<=1,'ambiguous recovery draft')
-    if not matches:return None
-    draft=matches[0]
-    pre.fields(draft,tag_name=name,name=name,draft=True,prerelease=True,target_commitish=recovery.revision,body=BODY)
-    pre.require(type(draft['id']) is int and draft['id']>0 and draft['id']!=pre.RELEASE,'wrong draft ID')
-    return draft
+    _history_record(api.get(f'releases/{_HISTORY_ID}'))
+    pre.require(not pre.listing(api,f'releases/{_HISTORY_ID}/assets'),
+                'historical recovery draft is no longer empty')
+    return matches[0] if matches else None
+
 
 def extract_pins(parts,dest):
     # Check every part by independently pinned SHA before opening.
@@ -218,39 +293,139 @@ def download_original(partsdir):
         parts[name]=path
     return parts
 
-def inventory(api,draft,recovery,expected):
-    current=find_draft(api,recovery)
-    pre.require(current is not None and current['id']==draft['id'],'new draft changed')
-    rows=pre.listing(api,f'releases/{draft["id"]}/assets')
+def _asset_record(row,name,expected,asset_id=None):
+    pre.require(name in expected,'unexpected new asset')
+    pin=expected[name]
+    pre.require(type(pin.get('size')) is int and pin['size']>0 and
+                isinstance(pin.get('digest'),str) and pin['digest'].startswith('sha256:') and
+                pre.HEX.fullmatch(pin['digest'][7:]),'invalid expected asset metadata')
+    pre.fields(row,name=name,state='uploaded',size=pin['size'],digest=pin['digest'])
+    pre.require(type(row.get('id')) is int and row['id']>0 and row['id'] not in
+                {pre.STARTER['id'],*[p['id'] for p in pre.PINNED_ASSETS.values()]},
+                'unexpected asset ID')
+    if asset_id is not None:
+        pre.fields(row,id=asset_id)
+    return row['id']
+
+
+def _asset_rows(rows,expected):
     found={}
     for row in rows:
-        name=row['name']
-        pre.require(name in expected and name not in found,'unexpected or duplicate new asset')
-        pre.fields(row,state='uploaded',size=expected[name]['size'],digest=expected[name]['digest'])
-        pre.require(type(row['id']) is int and row['id']>0 and row['id'] not in
-                    {pre.STARTER['id'],*[p['id'] for p in pre.PINNED_ASSETS.values()]},'unexpected asset ID')
-        found[name]=row['id']
+        name=row.get('name')
+        pre.require(isinstance(name,str) and name in expected and name not in found,
+                    'unexpected or duplicate new asset')
+        found[name]=_asset_record(row,name,expected)
     pre.require(len(found)==len(set(found.values())),'duplicate asset IDs')
     return found
 
-def create_draft(api,recovery):
-    pre.require(find_draft(api,recovery) is None,'existing recovery draft; stop')
-    payload={'tag_name':tag(recovery),'name':tag(recovery),'target_commitish':recovery.revision,
+
+def inventory(api,draft,recovery,expected,*,with_visibility=False):
+    release_id=_draft_record(draft,recovery)['id']
+    current=find_draft(api,recovery,release_id=release_id)
+
+    # The collection may lag a successful creation. Any visible
+    # conflicting row or namespace violation remains fatal.
+    _draft_record(api.get(f'releases/{release_id}'),recovery,release_id)
+    observed=_asset_rows(
+        pre.listing(api,f'releases/{release_id}/assets'),expected)
+
+    if with_visibility:
+        return observed,current is not None
+    return observed
+
+def create_draft(api,recovery,pause=time.sleep):
+    pre.require(find_draft(api,recovery) is None,
+                'existing recovery draft; stop')
+    payload={'tag_name':tag(recovery),'name':tag(recovery),
+             'target_commitish':recovery.revision,
              'draft':True,'prerelease':True,'body':BODY}
-    response=gh_command('--method','POST',f'repos/{pre.REPO}/releases','--input','-',
+    response=gh_command('--method','POST',
+                        f'repos/{pre.REPO}/releases','--input','-',
                         input=json.dumps(payload).encode())
-    pre.require(response.returncode==0,'draft creation not confirmed; no retry')
-    record=json.loads(response.stdout)
-    draft=find_draft(api,recovery)
-    pre.require(draft is not None and draft['id']==record['id'],'draft readback mismatch')
-    pre.require(not inventory(api,draft,recovery,{}),'new draft not empty')
-    return draft
+    pre.require(response.returncode==0,
+                'draft creation not confirmed; no retry')
+    record=json.loads(response.stdout,object_pairs_hook=pre.unique_object)
+    release_id=_draft_record(record,recovery,empty=True)['id']
+
+    for _ in _poll(pause):
+        direct=_direct(api,f'releases/{release_id}')
+        if direct is not None:
+            _draft_record(direct,recovery,release_id,empty=True)
+
+        find_draft(api,recovery,release_id=release_id,empty=True)
+
+        if direct is None:
+            continue
+
+        pre.require(not pre.listing(api,f'releases/{release_id}/assets'),
+                    'new draft not empty')
+        return direct
+
+    raise ValueError('draft readback did not converge; no retry')
+
+def _confirm_upload(api,draft,recovery,expected,confirmed,name,asset_id,pause):
+    direct_seen=False
+    listed_seen=False
+    for _ in _poll(pause):
+        observed=inventory(api,draft,recovery,expected)
+        pre.require(all(observed.get(k)==v for k,v in confirmed.items()) and
+                    set(observed)<=set(confirmed)|{name},'upload inventory conflict')
+        if name in observed:
+            if asset_id is None:
+                asset_id=observed[name]
+            pre.require(observed[name]==asset_id,'uploaded asset ID changed')
+            listed_seen=True
+        else:
+            pre.require(not listed_seen,'uploaded asset disappeared from listing')
+        if asset_id is None:
+            continue
+        pre.require(asset_id not in confirmed.values(),'reused confirmed asset ID')
+        direct=_direct(api,f'releases/assets/{asset_id}')
+        if direct is None:
+            pre.require(not direct_seen,'uploaded asset disappeared from direct GET')
+            continue
+        _asset_record(direct,name,expected,asset_id)
+        direct_seen=True
+        if listed_seen:
+            return observed
+    raise ValueError('upload readback did not converge; no resend')
+
+
+def _final_inventory(api,draft,recovery,expected,confirmed,pause):
+    for _ in _poll(pause):
+        observed,visible=inventory(
+            api,draft,recovery,expected,with_visibility=True)
+        pre.require(observed==confirmed,
+                    'recovered draft inventory changed during final verification')
+        if visible:
+            return
+    raise ValueError('final release listing did not converge; no resend')
+
+def _upload_response(response):
+    raw=response.stdout.replace(b'\r\n',b'\n')
+    headers,separator,body=raw.partition(b'\n\n')
+    status=headers.split(b'\n',1)[0].split()
+    pre.require(separator and len(status)>=2 and status[0] in
+                (b'HTTP/1.0',b'HTTP/1.1',b'HTTP/2',b'HTTP/2.0',
+                 b'HTTP/3',b'HTTP/3.0'),
+                'missing or malformed upload HTTP status')
+    if response.returncode==1 and status[1]==b'504':
+        return None
+    pre.require(response.returncode==0 and status[1]==b'201',
+                'upload failed or unexpected HTTP status; hold')
+    row=json.loads(body,object_pairs_hook=pre.unique_object)
+    pre.require(isinstance(row,dict),'malformed upload response')
+    return row
 
 def upload(api,draft,recovery,output,expected,order,send=None,pause=time.sleep):
+    order=list(order)
+    pre.require(order and order[-1]==r.MANIFEST and len(order)==len(expected) and
+                set(order)==set(expected),'invalid upload order or manifest position')
     if send is None:
         def send(name,path):
             # gh handles credentials; token is never in the command arguments.
-            return gh_command('--method','POST','-H','Content-Type: application/octet-stream',
+            return gh_command('--method','POST','--include',
+                '-H','Content-Type: application/octet-stream',
                 f'https://uploads.github.com/repos/{pre.REPO}/releases/{draft["id"]}/assets?name={name}',
                 '--input',str(path))
     confirmed={}
@@ -258,31 +433,31 @@ def upload(api,draft,recovery,output,expected,order,send=None,pause=time.sleep):
         pre.require(inventory(api,draft,recovery,expected)==confirmed,'unexpected pre-upload inventory')
         path=output/name
         record=expected[name]
-        pre.require(path.stat().st_size==record['size'] and
+        stamp=r._stamp(r._plain(path))
+        pre.require(stamp[3]==record['size'] and
                     'sha256:'+pre.file_digest(path)==record['digest'],'local asset changed')
-        for retry in range(2):
-            response=send(name,path)
-            is_504=response.returncode!=0 and b'HTTP 504' in response.stderr
-            pre.require(response.returncode==0 or is_504,'non-504 upload failure; hold')
-            observed=inventory(api,draft,recovery,expected)
-            pre.require(all(observed.get(k)==v for k,v in confirmed.items())
-                        and set(observed)<=set(confirmed)|{name},'upload inventory conflict')
-            if name in observed:
-                confirmed=observed
-                break
-            pre.require(is_504,
-                        'upload unconfirmed; no retry')
-            pause(8)
-            again=inventory(api,draft,recovery,expected)
-            pre.require(all(again.get(k)==v for k,v in confirmed.items())
-                        and set(again)<=set(confirmed)|{name},'ambiguous upload state')
-            if name in again:
-                confirmed=again
-                break
-            pre.require(retry==0,'bounded upload retry exhausted')
-        else:raise ValueError('unconfirmed upload')
-    pre.require(inventory(api,draft,recovery,expected)==confirmed and set(confirmed)==set(expected),
+        pre.require(inventory(api,draft,recovery,expected)==confirmed,
+                    'inventory changed while hashing')
+        pre.require(r._stamp(r._plain(path))==stamp,'local asset changed while hashing')
+        response=send(name,path)
+        row=_upload_response(response)
+        if row is None:
+            asset_id=None
+        else:
+            asset_id=_asset_record(row,name,expected)
+            pre.require(asset_id not in confirmed.values(),
+                        'reused confirmed asset ID')
+        confirmed=_confirm_upload(
+            api,draft,recovery,expected,confirmed,name,asset_id,pause)
+    pre.require(set(confirmed)==set(expected) and
+                inventory(api,draft,recovery,expected)==confirmed,
                 'incomplete recovered draft inventory')
+
+    for name,asset_id in confirmed.items():
+        _asset_record(api.get(f'releases/assets/{asset_id}'),
+                      name,expected,asset_id)
+
+    _final_inventory(api,draft,recovery,expected,confirmed,pause)
     return confirmed
 
 
